@@ -1,0 +1,2776 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Voice Assistant Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'bounce-slow': 'bounce 2s infinite',
+                        'fade-in': 'fadeIn 0.5s ease-in-out',
+                        'slide-up': 'slideUp 0.3s ease-out',
+                        'ripple': 'ripple 0.6s linear infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' }
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(100%)' },
+                            '100%': { transform: 'translateY(0)' }
+                        },
+                        ripple: {
+                            '0%': { transform: 'scale(0)', opacity: '1' },
+                            '100%': { transform: 'scale(4)', opacity: '0' }
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .gradient-bg {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 25%, #334155 50%, #475569 75%, #64748b 100%);
+            background-size: 300% 300%;
+            animation: gradientShift 20s ease infinite;
+            position: relative;
+        }
+
+        .gradient-bg::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: radial-gradient(circle at 20% 80%, rgba(59, 130, 246, 0.15) 0%, transparent 50%),
+                        radial-gradient(circle at 80% 20%, rgba(16, 185, 129, 0.1) 0%, transparent 50%),
+                        radial-gradient(circle at 40% 40%, rgba(139, 92, 246, 0.1) 0%, transparent 50%);
+            pointer-events: none;
+        }
+        
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        
+        .glass-effect {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(30px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .glass-effect::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.1), transparent);
+            transition: left 0.5s;
+        }
+
+        .glass-effect:hover::before {
+            left: 100%;
+        }
+        
+        .glass-effect:hover {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            transform: translateY(-2px);
+            box-shadow: 0 30px 60px -12px rgba(0, 0, 0, 0.6);
+        }
+        
+        .mode-card {
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%);
+        }
+        
+        .mode-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, transparent 0%, rgba(59, 130, 246, 0.1) 100%);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .mode-card:hover {
+            transform: translateY(-12px) scale(1.03);
+            box-shadow: 0 35px 70px -15px rgba(59, 130, 246, 0.3);
+            border: 1px solid rgba(59, 130, 246, 0.4);
+        }
+        
+        .mode-card:hover::before {
+            opacity: 1;
+        }
+        
+        .mode-card.selected {
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(59, 130, 246, 0.05) 100%);
+            border: 2px solid rgba(59, 130, 246, 0.6);
+            box-shadow: 0 25px 50px -12px rgba(59, 130, 246, 0.4);
+        }
+        
+        .recording-pulse {
+            animation: recordingPulse 2s ease-in-out infinite;
+            position: relative;
+        }
+        
+        .recording-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border: 2px solid rgba(59, 130, 246, 0.3);
+            border-radius: inherit;
+            animation: ripple 2s linear infinite;
+        }
+        
+        @keyframes recordingPulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.9; }
+        }
+        
+        @keyframes ripple {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(1.5); opacity: 0; }
+        }
+        
+        .typing-indicator {
+            display: inline-block;
+        }
+        
+        .typing-indicator span {
+            animation: typing 1.4s infinite ease-in-out;
+            display: inline-block;
+            height: 8px;
+            width: 8px;
+            border-radius: 50%;
+            background: currentColor;
+            margin: 0 2px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+        
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        
+        @keyframes typing {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-12px); }
+        }
+        
+        .message-bubble {
+            animation: fadeIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+        
+        .message-bubble::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%);
+            border-radius: inherit;
+            z-index: -1;
+        }
+        
+        .status-indicator {
+            position: relative;
+        }
+        
+        .status-indicator::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            animation: statusPulse 2s infinite;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .status-indicator.connected::after {
+            background: #10b981;
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+        }
+        
+        .status-indicator.disconnected::after {
+            background: #ef4444;
+            box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+        }
+        
+        .status-indicator.connecting::after {
+            background: #f59e0b;
+            box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+        }
+        
+        @keyframes statusPulse {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+        }
+        
+        /* Realtime Conversation Styles */
+        .conversation-state {
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        .conversation-state.active {
+            border-color: rgba(16, 185, 129, 0.5);
+            background: rgba(16, 185, 129, 0.1);
+        }
+        
+        .conversation-state.processing {
+            border-color: rgba(245, 158, 11, 0.5);
+            background: rgba(245, 158, 11, 0.1);
+        }
+        
+        .conversation-state.speaking {
+            border-color: rgba(139, 92, 246, 0.5);
+            background: rgba(139, 92, 246, 0.1);
+        }
+        
+        .conversation-state.error {
+            border-color: rgba(239, 68, 68, 0.5);
+            background: rgba(239, 68, 68, 0.1);
+        }
+        
+        .state-indicator {
+            transition: color 0.3s ease;
+        }
+        
+        .realtime-controls {
+            animation: fadeIn 0.5s ease-out;
+        }
+        
+        .realtime-controls button {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .realtime-controls button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+        }
+        
+        /* Enterprise-Level Additional Styles */
+        .btn-primary {
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 50%, #1e40af 100%);
+            border: none;
+            padding: 12px 24px;
+            border-radius: 12px;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 10px 20px -10px rgba(59, 130, 246, 0.5);
+        }
+        
+        .btn-primary::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: left 0.5s;
+        }
+        
+        .btn-primary:hover::before {
+            left: 100%;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 20px 30px -15px rgba(59, 130, 246, 0.6);
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, #059669 0%, #047857 50%, #065f46 100%);
+            box-shadow: 0 10px 20px -10px rgba(16, 185, 129, 0.5);
+        }
+        
+        .btn-success:hover {
+            box-shadow: 0 20px 30px -15px rgba(16, 185, 129, 0.6);
+        }
+        
+        .btn-warning {
+            background: linear-gradient(135deg, #d97706 0%, #b45309 50%, #92400e 100%);
+            box-shadow: 0 10px 20px -10px rgba(217, 119, 6, 0.5);
+        }
+        
+        .btn-danger {
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 50%, #991b1b 100%);
+            box-shadow: 0 10px 20px -10px rgba(220, 38, 38, 0.5);
+        }
+        
+        /* Premium Input Fields */
+        .input-field {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 16px 20px;
+            color: white;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+        
+        .input-field:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+            background: rgba(255, 255, 255, 0.08);
+            transform: scale(1.02);
+            transition: all 0.2s ease;
+        }
+        
+        /* Input area appearance animation and spacing */
+        #inputArea:not(.hidden) {
+            animation: slideUp 0.3s ease-out;
+            margin-bottom: 1.5rem;
+            padding-bottom: 0.5rem;
+        }
+        
+        /* Ensure input area is never cut off */
+        #inputArea {
+            position: relative;
+            z-index: 10;
+            margin-bottom: 2rem;
+            padding-bottom: 1rem;
+        }
+        
+        /* Add extra bottom padding to main container */
+        .main-content {
+            padding-bottom: 2rem;
+        }
+        
+        /* Chat container scrolling and sizing */
+        #chatContainer {
+            padding-bottom: 1rem;
+            min-height: 0;
+            max-height: 100%;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+        }
+        
+        /* Ensure chat container doesn't expand beyond container */
+        #chatContainer::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        #chatContainer::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+        }
+        
+        #chatContainer::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+        }
+        
+        #chatContainer::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.5);
+        }
+        
+        /* Input area - fixed at bottom, doesn't interfere with scrolling */
+        #inputArea {
+            margin-bottom: 2rem;
+            padding-bottom: 1rem;
+            flex-shrink: 0;
+            position: relative;
+            z-index: 10;
+        }
+        
+        /* Ensure main content has proper spacing */
+        .main-content {
+            padding-bottom: 2rem;
+        }
+        
+        /* Chat container flex behavior */
+        .chat-container-wrapper {
+            min-height: 0;
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        /* Message spacing and scroll behavior */
+        .message-bubble {
+            margin-bottom: 1rem;
+            scroll-margin-bottom: 1rem;
+        }
+        
+        /* Smooth scrolling for chat container */
+        #chatContainer {
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+        }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .input-field::placeholder {
+            color: rgba(255, 255, 255, 0.5);
+        }
+        
+        /* Enterprise Notifications */
+        .notification {
+            animation: slideInRight 0.3s ease-out;
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.3);
+        }
+        
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        /* Premium Hover Effects */
+        .hover-lift {
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .hover-lift:hover {
+            transform: translateY(-4px);
+        }
+        
+        /* Enterprise Scrollbars */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        
+        /* Premium Focus States */
+        .focus-ring:focus {
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.3);
+        }
+        
+        /* Enterprise Transitions */
+        .transition-premium {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        /* Premium Shadows */
+        .shadow-premium {
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+        }
+        
+        .shadow-premium-hover:hover {
+            box-shadow: 0 35px 70px -15px rgba(0, 0, 0, 0.35);
+        }
+        
+        /* Loading Screen Enhancement */
+        .loading-screen {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%);
+        }
+        
+        .loading-spinner {
+            border: 3px solid rgba(59, 130, 246, 0.3);
+            border-top: 3px solid #3b82f6;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.5);
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* Additional spacing to prevent input area from being cut off */
+        body, html {
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        /* Ensure input area has maximum bottom spacing */
+        #inputArea:not(.hidden) {
+            margin-bottom: 4rem;
+            padding-bottom: 2rem;
+        }
+        
+
+    </style>
+</head>
+<body class="h-full gradient-bg overflow-hidden">
+    <!-- Loading Screen -->
+    <div id="loadingScreen" class="fixed inset-0 z-50 flex items-center justify-center loading-screen backdrop-blur-sm">
+        <div class="text-center">
+            <div class="w-20 h-20 loading-spinner mx-auto mb-6"></div>
+            <h2 class="text-3xl font-bold text-white mb-3 tracking-wide">AI Voice Assistant Pro</h2>
+            <p class="text-white/80 text-lg">Initializing advanced AI capabilities...</p>
+            <div class="mt-6 flex justify-center space-x-2">
+                <div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce"></div>
+                <div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay: 0.1s"></div>
+                <div class="w-2 h-2 bg-blue-500 rounded-full animate-bounce" style="animation-delay: 0.2s"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Interface -->
+    <div id="mainInterface" class="h-full hidden">
+        <!-- Header -->
+        <header class="glass-effect border-b border-white/20">
+            <div class="flex items-center justify-between py-2 px-4">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-r from-blue-600 to-cyan-500 rounded-full flex items-center justify-center">
+                        <i class="fas fa-robot text-white text-lg"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold text-white">AI Voice Assistant Pro</h1>
+                        <p class="text-sm text-white/70">Powered by Advanced AI Technology</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center space-x-4">
+                    <!-- Connection Status -->
+                    <div id="connectionStatus" class="status-indicator disconnected">
+                        <div class="flex items-center space-x-2 px-3 py-2 rounded-full glass-effect">
+                            <div class="w-2 h-2 rounded-full bg-red-500"></div>
+                            <span class="text-sm text-white">Disconnected</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Settings Button -->
+                    <button id="settingsBtn" class="p-2 rounded-full glass-effect hover:bg-white/20 transition-colors">
+                        <i class="fas fa-cog text-white"></i>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <div class="flex h-full pb-8 main-content">
+            <!-- Sidebar -->
+            <aside class="w-80 glass-effect border-r border-white/20 p-6 overflow-y-auto">
+                <h3 class="text-lg font-semibold text-white mb-6">Conversation Modes</h3>
+                
+                <!-- Mode Selection -->
+                <div class="space-y-4">
+                    <div class="mode-card glass-effect p-4 rounded-xl cursor-pointer" data-mode="voice-voice">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-12 h-12 bg-gradient-to-r from-blue-600 to-cyan-500 rounded-full flex items-center justify-center">
+                                <i class="fas fa-microphone text-white text-lg"></i>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-white">Voice to Voice</h4>
+                                <p class="text-sm text-white/70">Real-time conversation</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mode-card glass-effect p-4 rounded-xl cursor-pointer" data-mode="text-voice">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-12 h-12 bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full flex items-center justify-center">
+                                <i class="fas fa-keyboard text-white text-lg"></i>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-white">Text to Voice</h4>
+                                <p class="text-sm text-white/70">Type and hear responses</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mode-card glass-effect p-4 rounded-xl cursor-pointer" data-mode="text-text">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-12 h-12 bg-gradient-to-r from-indigo-500 to-purple-600 rounded-full flex items-center justify-center">
+                                <i class="fas fa-comments text-white text-lg"></i>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-white">Text to Text</h4>
+                                <p class="text-sm text-white/70">Chat interface</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mode-card glass-effect p-4 rounded-xl cursor-pointer" data-mode="transcribe">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-12 h-12 bg-gradient-to-r from-amber-500 to-orange-500 rounded-full flex items-center justify-center">
+                                <i class="fas fa-file-audio text-white text-lg"></i>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-white">Audio Transcription</h4>
+                                <p class="text-sm text-white/70">Convert audio to text</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="mode-card glass-effect p-4 rounded-xl cursor-pointer" data-mode="realtime">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-12 h-12 bg-gradient-to-r from-purple-600 to-pink-500 rounded-full flex items-center justify-center">
+                                <i class="fas fa-comments text-white text-lg"></i>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold text-white">Realtime Conversation</h4>
+                                <p class="text-sm text-white/70">Continuous voice chat</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Quick Actions -->
+                <div class="mt-8">
+                    <h3 class="text-lg font-semibold text-white mb-4">Quick Actions</h3>
+                    <div class="space-y-2">
+                        <button id="connectBtn" class="w-full btn-success text-white py-3 px-6 rounded-xl font-medium hover-lift">
+                            <i class="fas fa-plug mr-2"></i>Connect
+                        </button>
+                        <button id="disconnectBtn" class="w-full btn-danger text-white py-3 px-6 rounded-xl font-medium hover-lift hidden">
+                            <i class="fas fa-times mr-2"></i>Disconnect
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Session Info -->
+                <div id="sessionInfo" class="mt-8 p-4 glass-effect rounded-lg hidden">
+                    <h3 class="text-lg font-semibold text-white mb-3">Session Info</h3>
+                    <div class="space-y-2 text-sm text-white/80">
+                        <div class="flex justify-between">
+                            <span>Client ID:</span>
+                            <span id="clientId" class="font-mono">-</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Duration:</span>
+                            <span id="sessionDuration">-</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Status:</span>
+                            <span id="sessionStatus">-</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Chat Area -->
+            <main class="flex-1 flex flex-col">
+                <!-- Mode Header -->
+                <div id="modeHeader" class="glass-effect p-4 border-b border-white/20">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 id="currentMode" class="text-xl font-bold text-white">Select a Mode</h2>
+                            <p id="modeDescription" class="text-white/70">Choose your preferred conversation style</p>
+                            <!-- Mode Status Indicator -->
+                            <div id="modeStatus" class="hidden mt-2">
+                                <span class="text-xs px-2 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                                    <i class="fas fa-info-circle mr-1"></i>
+                                    <span id="modeStatusText">Mode Active</span>
+                                </span>
+                            </div>
+                        </div>
+                        
+                        <!-- Mode-specific Controls -->
+                        <div id="modeControls" class="hidden">
+                            <!-- Voice Controls -->
+                            <div id="voiceControls" class="hidden flex items-center space-x-3">
+                                <div class="flex flex-col items-center space-y-2">
+                                                                    <button id="startRecordingBtn" class="btn-primary text-white px-8 py-4 rounded-full font-medium hover-lift">
+                                    <i class="fas fa-microphone mr-2"></i><span id="recordingButtonText">Start Recording</span>
+                                </button>
+                                    <button id="stopRecordingBtn" class="btn-warning text-white px-8 py-4 rounded-full font-medium hover-lift hidden">
+                                        <i class="fas fa-stop mr-2"></i>Stop Recording
+                                    </button>
+                                    <!-- Mode indicator for transcription -->
+                                    <div id="transcriptionModeIndicator" class="hidden">
+                                        <span class="text-xs px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                            <i class="fas fa-file-audio mr-1"></i>Transcription Mode
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Text Controls -->
+                            <div id="textControls" class="hidden flex items-center space-x-3">
+                                <button id="clearChatBtn" class="btn-warning text-white px-6 py-3 rounded-xl font-medium hover-lift">
+                                    <i class="fas fa-trash mr-2"></i>Clear Chat
+                                </button>
+                            </div>
+                            
+                            <!-- Realtime Conversation Controls -->
+                            <div id="realtimeControls" class="hidden flex items-center space-x-3 realtime-controls">
+                                <div class="flex flex-col items-center space-y-2">
+                                    <button id="startConversationBtn" class="btn-primary text-white px-8 py-4 rounded-full font-medium hover-lift">
+                                        <i class="fas fa-play mr-2"></i>Start Conversation
+                                    </button>
+                                    <button id="stopConversationBtn" class="btn-danger text-white px-8 py-4 rounded-full font-medium hover-lift hidden">
+                                        <i class="fas fa-stop mr-2"></i>Stop Conversation
+                                    </button>
+                                    
+                                    <!-- Conversation State Indicator -->
+                                    <div id="conversationState" class="text-center p-3 bg-white/5 rounded-lg conversation-state">
+                                        <div class="text-sm text-white/80 mb-2">Current State</div>
+                                        <div id="stateIndicator" class="text-lg font-semibold text-white state-indicator">Ready</div>
+                                        <div id="stateDescription" class="text-xs text-white/60">Click to start conversation</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chat Container with Input Area -->
+                <div class="flex-1 flex flex-col min-h-0 chat-container-wrapper">
+                    <!-- Chat Messages - Scrollable Area -->
+                    <div id="chatContainer" class="flex-1 p-6 pb-4 overflow-y-auto space-y-4 min-h-0 max-h-full">
+                        <div id="welcomeMessage" class="text-center text-white/60 py-8">
+                            <i class="fas fa-comments text-4xl mb-4"></i>
+                            <p>Select a conversation mode to get started</p>
+                        </div>
+                    </div>
+
+                    <!-- Input Area - Fixed at Bottom -->
+                    <div id="inputArea" class="glass-effect p-4 border-t border-white/20 hidden flex-shrink-0" style="border-color: rgba(59, 130, 246, 0.3); margin-bottom: 2rem; padding-bottom: 1rem;">
+                        <div class="flex items-end space-x-3">
+                            <div class="flex-1 relative">
+                                <div class="flex items-center space-x-2 mb-2">
+                                    <i class="fas fa-keyboard text-blue-400 text-sm"></i>
+                                    <span class="text-blue-400 text-sm font-medium">Text Input Active</span>
+                                </div>
+                                <input type="text" id="textInput" placeholder="Type your message..." 
+                                       class="w-full input-field text-white placeholder-white/50 focus-ring">
+                                <div id="typingIndicator" class="typing-indicator absolute right-3 top-1/2 transform -translate-y-1/2 text-white/60 hidden">
+                                    <span></span><span></span><span></span>
+                                </div>
+                            </div>
+                            <button id="sendBtn" class="btn-primary text-white px-8 py-4 rounded-xl font-medium hover-lift">
+                                <i class="fas fa-paper-plane mr-2"></i>Send
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- Recording Indicator -->
+        <div id="recordingIndicator" class="fixed bottom-6 right-6 hidden">
+            <div class="btn-primary text-white px-8 py-4 rounded-full shadow-premium flex items-center space-x-4 recording-pulse">
+                <div class="w-4 h-4 bg-white rounded-full animate-pulse"></div>
+                <span class="font-semibold text-lg">Recording...</span>
+                <span id="recordingTime" class="font-mono text-xl">00:00</span>
+            </div>
+        </div>
+
+        <!-- Notifications -->
+        <div id="notifications" class="fixed top-4 right-4 z-40 space-y-2"></div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="fixed inset-0 z-50 hidden">
+        <div class="absolute inset-0 bg-black bg-opacity-50 backdrop-blur-sm"></div>
+        <div class="absolute inset-0 flex items-center justify-center p-4">
+            <div class="glass-effect rounded-2xl p-6 w-full max-w-md">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-xl font-bold text-white">Settings</h3>
+                    <button id="closeSettingsBtn" class="text-white/70 hover:text-white">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-white/80 mb-2">Sample Rate</label>
+                        <select id="sampleRateSelect" class="w-full bg-white/10 text-white px-3 py-2 rounded-lg border border-white/20">
+                            <option value="8000">8 kHz (Low Quality)</option>
+                            <option value="16000">16 kHz (Medium Quality)</option>
+                            <option value="22050" selected>22.05 kHz (Good Quality)</option>
+                            <option value="44100">44.1 kHz (High Quality)</option>
+                            <option value="48000">48 kHz (Studio Quality)</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-white/80 mb-2">Audio Compression</label>
+                        <select id="compressionSelect" class="w-full bg-white/10 text-white px-3 py-2 rounded-lg border border-white/20">
+                            <option value="16">16-bit (Recommended)</option>
+                            <option value="24">24-bit (High Quality)</option>
+                            <option value="32">32-bit (Lossless)</option>
+                        </select>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-white/80 mb-2">Max Recording Duration</label>
+                        <select id="maxDurationSelect" class="w-full bg-white/10 text-white px-3 py-2 rounded-lg border border-white/20">
+                            <option value="15">15 seconds</option>
+                            <option value="30" selected>30 seconds</option>
+                            <option value="60">1 minute</option>
+                            <option value="120">2 minutes</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="flex justify-end space-x-3 mt-6">
+                    <button id="resetSettingsBtn" class="px-4 py-2 text-white/70 hover:text-white">
+                        Reset
+                    </button>
+                    <button id="saveSettingsBtn" class="btn-primary text-white px-8 py-3 rounded-xl font-medium hover-lift">
+                        Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        class VoiceAssistantPro {
+            constructor() {
+                this.websocket = null;
+                this.mediaRecorder = null;
+                this.audioContext = null;
+                this.isRecording = false;
+                this.isConnected = false;
+                this.audioChunks = [];
+                this.currentMode = null;
+                this.recordingStartTime = null;
+                this.recordingTimer = null;
+                this.sessionStartTime = null;
+                this.keepaliveInterval = null;
+                this.connectionMonitorInterval = null;
+                this.reconnectAttempts = 0;
+                this.maxReconnectAttempts = 5;
+                this.reconnectDelay = 1000;
+                
+                // Settings
+                this.sampleRate = 22050;
+                this.compressionBits = 16;
+                this.maxRecordingDuration = 30;
+                
+                // Realtime conversation properties
+                this.isRealtimeConversationActive = false;
+                this.realtimeMediaRecorder = null;
+                this.realtimeAudioContext = null;
+                this.realtimeStream = null;
+                this.realtimeIsProcessing = false;
+                this.realtimeAudioQueue = [];
+                this.realtimeCurrentAudio = null;
+
+                // Continuous streaming properties (like index.html)
+                this.streamingBufferF32 = []; // Float32 backlog after resample to 16k
+                this.streamingProcessor = null;
+                this.streamingSource = null;
+                this.OUT_SR = 16000; // Output sample rate for streaming
+                this.CHUNK_SIZE = 512; // Server expects 512-sample frames
+                
+                this.initialize();
+            }
+            
+            initialize() {
+                this.setupEventListeners();
+                this.loadSettings();
+                this.hideLoadingScreen();
+                this.updateUI();
+                
+                // Initialize audio context on page load
+                this.initializeAudioContext();
+            }
+            
+            initializeAudioContext() {
+                try {
+                    // Create audio context but don't start it yet (will start on first user interaction)
+                    this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    console.log('Audio context initialized on page load');
+                } catch (error) {
+                    console.error('Failed to initialize audio context:', error);
+                }
+            }
+            
+            setupEventListeners() {
+                // Mode selection
+                document.querySelectorAll('[data-mode]').forEach(card => {
+                    card.addEventListener('click', () => this.selectMode(card.dataset.mode));
+                });
+                
+                // Connection buttons
+                document.getElementById('connectBtn').addEventListener('click', () => this.connect());
+                document.getElementById('disconnectBtn').addEventListener('click', () => this.disconnect());
+                
+                // Recording buttons
+                document.getElementById('startRecordingBtn').addEventListener('click', () => this.startRecording());
+                document.getElementById('stopRecordingBtn').addEventListener('click', () => this.stopRecording());
+                
+                // Text input
+                document.getElementById('sendBtn').addEventListener('click', () => this.sendTextMessage());
+                document.getElementById('textInput').addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') this.sendTextMessage();
+                });
+                
+                // Settings
+                document.getElementById('settingsBtn').addEventListener('click', () => this.showSettings());
+                document.getElementById('closeSettingsBtn').addEventListener('click', () => this.hideSettings());
+                document.getElementById('saveSettingsBtn').addEventListener('click', () => this.saveSettings());
+                document.getElementById('resetSettingsBtn').addEventListener('click', () => this.resetSettings());
+                
+                // Clear chat
+                document.getElementById('clearChatBtn').addEventListener('click', () => this.clearChat());
+                
+
+            // Add keyboard controls for conversation
+            this.keyboardHandler = (event) => {
+                // Add any keyboard shortcuts for realtime conversation here if needed
+            };
+            document.addEventListener('keydown', this.keyboardHandler);
+                // Realtime conversation controls
+                document.getElementById('startConversationBtn').addEventListener('click', () => this.startRealtimeConversation());
+                document.getElementById('stopConversationBtn').addEventListener('click', () => this.stopRealtimeConversation());
+            }
+            
+            hideLoadingScreen() {
+                setTimeout(() => {
+                    document.getElementById('loadingScreen').classList.add('hidden');
+                    document.getElementById('mainInterface').classList.remove('hidden');
+                }, 2000);
+            }
+            
+            selectMode(mode) {
+                // Stop realtime conversation if switching away from it
+                if (this.currentMode === 'realtime' && this.isRealtimeConversationActive) {
+                    this.stopRealtimeConversation();
+                }
+                
+                this.currentMode = mode;
+                console.log(`Mode selected: ${mode}`);
+                this.updateModeUI();
+                this.showNotification(`Switched to ${this.getModeDisplayName(mode)} mode`, 'success');
+            }
+            
+            getModeDisplayName(mode) {
+                const names = {
+                    'voice-voice': 'Voice to Voice',
+                    'text-voice': 'Text to Voice',
+                    'text-text': 'Text to Text',
+                    'transcribe': 'Audio Transcription',
+                    'realtime': 'Realtime Conversation'
+                };
+                return names[mode] || mode;
+            }
+            
+            updateModeUI() {
+                // Update header
+                document.getElementById('currentMode').textContent = this.getModeDisplayName(this.currentMode);
+                document.getElementById('modeDescription').textContent = this.getModeDescription(this.currentMode);
+                
+                // Show/hide controls
+                document.getElementById('modeControls').classList.remove('hidden');
+                
+                // Show appropriate controls for each mode
+                document.getElementById('voiceControls').classList.toggle('hidden', this.currentMode !== 'voice-voice' && this.currentMode !== 'transcribe');
+                document.getElementById('textControls').classList.toggle('hidden', this.currentMode === 'voice-voice' || this.currentMode === 'transcribe');
+                document.getElementById('realtimeControls').classList.toggle('hidden', this.currentMode !== 'realtime');
+                
+                // Show/hide input area - hide for voice-voice, transcribe, and realtime modes
+                const inputArea = document.getElementById('inputArea');
+                const shouldHide = this.currentMode === 'voice-voice' || this.currentMode === 'transcribe' || this.currentMode === 'realtime';
+                inputArea.classList.toggle('hidden', shouldHide);
+                
+                // Show/hide transcription mode indicator
+                const transcriptionIndicator = document.getElementById('transcriptionModeIndicator');
+                transcriptionIndicator.classList.toggle('hidden', this.currentMode !== 'transcribe');
+                
+                // Update recording button text based on mode
+                const recordingButtonText = document.getElementById('recordingButtonText');
+                if (this.currentMode === 'transcribe') {
+                    recordingButtonText.textContent = 'Start Transcription';
+                } else {
+                    recordingButtonText.textContent = 'Start Recording';
+                }
+                
+                // Add visual highlight for text modes
+                if (this.currentMode === 'text-text' || this.currentMode === 'text-voice') {
+                    inputArea.style.borderColor = 'rgba(59, 130, 246, 0.6)';
+                    inputArea.style.boxShadow = '0 0 20px rgba(59, 130, 246, 0.3)';
+                    inputArea.style.animation = 'fadeIn 0.5s ease-out';
+                } else {
+                    inputArea.style.borderColor = 'rgba(255, 255, 255, 0.2)';
+                    inputArea.style.boxShadow = 'none';
+                    inputArea.style.animation = 'none';
+                }
+                
+                // Update welcome message based on mode
+                const welcomeMessage = document.getElementById('welcomeMessage');
+                const textInput = document.getElementById('textInput');
+                
+                if (this.currentMode === 'text-text') {
+                    welcomeMessage.innerHTML = `
+                        <i class="fas fa-comments text-4xl mb-4 text-blue-400"></i>
+                        <p class="text-lg font-medium">Text to Text Mode</p>
+                        <p class="text-sm opacity-80">Type your message below and get text responses from the AI</p>
+                    `;
+                    textInput.placeholder = "Type your message here... (Press Enter to send)";
+                } else if (this.currentMode === 'text-voice') {
+                    welcomeMessage.innerHTML = `
+                        <i class="fas fa-keyboard text-4xl mb-4 text-emerald-400"></i>
+                        <p class="text-lg font-medium">Text to Voice Mode</p>
+                        <p class="text-sm opacity-80">Type your message below and hear AI responses</p>
+                    `;
+                    textInput.placeholder = "Type your message here... (Press Enter to send)";
+                } else if (this.currentMode === 'voice-voice') {
+                    welcomeMessage.innerHTML = `
+                        <i class="fas fa-microphone text-4xl mb-4 text-blue-400"></i>
+                        <p class="text-lg font-medium">Voice to Voice Mode</p>
+                        <p class="text-sm opacity-80">Click the recording button to start speaking</p>
+                    `;
+                    textInput.placeholder = "Voice mode - use microphone above";
+                } else if (this.currentMode === 'transcribe') {
+                    welcomeMessage.innerHTML = `
+                        <i class="fas fa-file-audio text-4xl mb-4 text-amber-400"></i>
+                        <p class="text-lg font-medium">Audio Transcription Mode</p>
+                        <p class="text-sm opacity-80">Record audio to convert it to text (no AI processing)</p>
+                    `;
+                    textInput.placeholder = "Transcription mode - use microphone above";
+                } else if (this.currentMode === 'realtime') {
+                    welcomeMessage.innerHTML = `
+                        <i class="fas fa-comments text-4xl mb-4 text-purple-400"></i>
+                        <p class="text-lg font-medium">Realtime Conversation Mode</p>
+                        <p class="text-sm opacity-80">Click "Start Conversation" to begin continuous voice chat</p>
+                    `;
+                    textInput.placeholder = "Realtime mode - use conversation controls above";
+                }
+                
+                console.log(`Input area visibility - Mode: ${this.currentMode}, Hidden: ${shouldHide}, Element hidden: ${inputArea.classList.contains('hidden')}`);
+                
+                // Update mode cards
+                document.querySelectorAll('[data-mode]').forEach(card => {
+                    card.classList.toggle('selected', card.dataset.mode === this.currentMode);
+                });
+                
+                // Update mode status indicator
+                this.updateModeStatus();
+            }
+            
+            updateModeStatus() {
+                const modeStatus = document.getElementById('modeStatus');
+                const modeStatusText = document.getElementById('modeStatusText');
+                
+                if (this.currentMode) {
+                    modeStatus.classList.remove('hidden');
+                    
+                    if (this.currentMode === 'text-text') {
+                        modeStatusText.textContent = 'Text Responses Only';
+                        modeStatus.className = 'mt-2';
+                        modeStatus.innerHTML = `
+                            <span class="text-xs px-2 py-1 rounded-full bg-blue-500/20 text-blue-300 border border-blue-500/30">
+                                <i class="fas fa-comments mr-1"></i>
+                                <span id="modeStatusText">Text Responses Only</span>
+                            </span>
+                        `;
+                    } else if (this.currentMode === 'text-voice') {
+                        modeStatusText.textContent = 'Text + Audio Responses';
+                        modeStatus.className = 'mt-2';
+                        modeStatus.innerHTML = `
+                            <span class="text-xs px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                                <i class="fas fa-volume-up mr-1"></i>
+                                <span id="modeStatusText">Text + Audio Responses</span>
+                            </span>
+                        `;
+                    } else if (this.currentMode === 'voice-voice') {
+                        modeStatusText.textContent = 'Voice Only Mode';
+                        modeStatus.className = 'mt-2';
+                        modeStatus.innerHTML = `
+                            <span class="text-xs px-2 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                                <i class="fas fa-microphone mr-1"></i>
+                                <span id="modeStatusText">Voice Only Mode</span>
+                            </span>
+                        `;
+                    } else if (this.currentMode === 'transcribe') {
+                        modeStatusText.textContent = 'Audio Transcription';
+                        modeStatus.className = 'mt-2';
+                        modeStatus.innerHTML = `
+                            <span class="text-xs px-2 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                <i class="fas fa-file-audio mr-1"></i>
+                                <span id="modeStatusText">Audio Transcription</span>
+                            </span>
+                        `;
+                    } else if (this.currentMode === 'realtime') {
+                        modeStatusText.textContent = 'Realtime Conversation';
+                        modeStatus.className = 'mt-2';
+                        modeStatus.innerHTML = `
+                            <span class="text-xs px-2 py-1 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                                <i class="fas fa-comments mr-1"></i>
+                                <span id="modeStatusText">Realtime Conversation</span>
+                            </span>
+                        `;
+                    }
+                } else {
+                    modeStatus.classList.add('hidden');
+                }
+            }
+            
+            getModeDescription(mode) {
+                const descriptions = {
+                    'voice-voice': 'Speak naturally and get voice responses',
+                    'text-voice': 'Type your messages and hear AI responses',
+                    'text-text': 'Traditional chat interface with text responses',
+                    'transcribe': 'Convert audio recordings to text for analysis',
+                    'realtime': 'Continuous conversation with automatic speech detection and response'
+                };
+                return descriptions[mode] || '';
+            }
+            
+            async connect() {
+                try {
+                    this.showNotification('Connecting to AI server...', 'info');
+                    this.updateConnectionStatus('connecting');
+                    
+                    this.websocket = new WebSocket('ws://localhost:8765');
+                    this.websocket.binaryType = 'arraybuffer'; // Enable binary audio streaming
+
+                    this.websocket.onopen = () => {
+                        this.isConnected = true;
+                        this.sessionStartTime = Date.now();
+                        this.reconnectAttempts = 0;
+                        this.reconnectDelay = 1000;
+                        
+                        this.updateConnectionStatus('connected');
+                        this.showNotification('Connected to AI server successfully!', 'success');
+                        this.updateUI();
+                        this.startKeepalive();
+                        this.startConnectionMonitoring();
+                        this.showSessionInfo();
+                    };
+                    
+                    this.websocket.onmessage = (event) => {
+                        this.handleServerMessage(event.data);
+                    };
+                    
+                    this.websocket.onclose = (event) => {
+                        this.handleDisconnection(event);
+                    };
+                    
+                    this.websocket.onerror = (error) => {
+                        console.error('WebSocket error:', error);
+                        this.showNotification('Connection error occurred', 'error');
+                        this.updateConnectionStatus('disconnected');
+                    };
+                    
+                } catch (error) {
+                    console.error('Connection failed:', error);
+                    this.showNotification('Failed to connect: ' + error.message, 'error');
+                    this.updateConnectionStatus('disconnected');
+                }
+            }
+            
+            disconnect() {
+                this.stopKeepalive();
+                this.stopConnectionMonitoring();
+                
+                // Stop realtime conversation if active
+                if (this.isRealtimeConversationActive) {
+                    this.stopRealtimeConversation();
+                }
+                
+                if (this.websocket) {
+                    this.websocket.close();
+                    this.websocket = null;
+                }
+                
+                this.isConnected = false;
+                this.updateConnectionStatus('disconnected');
+                this.showNotification('Disconnected from server', 'info');
+                this.updateUI();
+                this.hideSessionInfo();
+            }
+            
+            updateConnectionStatus(status) {
+                const statusElement = document.getElementById('connectionStatus');
+                statusElement.className = `status-indicator ${status}`;
+                
+                const indicator = statusElement.querySelector('.w-2');
+                const text = statusElement.querySelector('span');
+                
+                if (status === 'connected') {
+                    indicator.className = 'w-2 h-2 rounded-full bg-green-500';
+                    text.textContent = 'Connected';
+                } else if (status === 'connecting') {
+                    indicator.className = 'w-2 h-2 rounded-full bg-yellow-500';
+                    text.textContent = 'Connecting...';
+                } else {
+                    indicator.className = 'w-2 h-2 rounded-full bg-red-500';
+                    text.textContent = 'Disconnected';
+                }
+            }
+            
+            startKeepalive() {
+                this.keepaliveInterval = setInterval(() => {
+                    if (this.isConnected && this.websocket && this.websocket.readyState === WebSocket.OPEN) {
+                        try {
+                            const keepaliveMessage = {
+                                type: 'keepalive',
+                                timestamp: Date.now(),
+                                client_id: this.clientId,
+                                session_duration: this.sessionStartTime ? Date.now() - this.sessionStartTime : 0
+                            };
+                            this.websocket.send(JSON.stringify(keepaliveMessage));
+                        } catch (error) {
+                            console.error('Failed to send keepalive:', error);
+                        }
+                    }
+                }, 30000);
+            }
+            
+            stopKeepalive() {
+                if (this.keepaliveInterval) {
+                    clearInterval(this.keepaliveInterval);
+                    this.keepaliveInterval = null;
+                }
+            }
+            
+            startConnectionMonitoring() {
+                this.connectionMonitorInterval = setInterval(() => {
+                    if (this.isConnected && this.websocket) {
+                        if (this.websocket.readyState !== WebSocket.OPEN) {
+                            this.handleDisconnection({ code: 1006, reason: 'Connection broken' });
+                        }
+                    }
+                }, 5000); // Check every 5 seconds instead of 10
+            }
+            
+            stopConnectionMonitoring() {
+                if (this.connectionMonitorInterval) {
+                    clearInterval(this.connectionMonitorInterval);
+                    this.connectionMonitorInterval = null;
+                }
+            }
+            
+            handleDisconnection(event) {
+                this.isConnected = false;
+                this.updateConnectionStatus('disconnected');
+                this.showNotification('Disconnected from server', 'warning');
+                this.updateUI();
+                
+                this.stopKeepalive();
+                this.stopConnectionMonitoring();
+                
+                if (event.code !== 1000 && this.reconnectAttempts < this.maxReconnectAttempts) {
+                    this.attemptReconnect();
+                }
+            }
+            
+            async attemptReconnect() {
+                this.reconnectAttempts++;
+                const delay = this.reconnectDelay * Math.pow(2, this.reconnectAttempts - 1);
+                
+                this.showNotification(`Connection lost. Reconnecting in ${Math.round(delay/1000)}s... (${this.reconnectAttempts}/${this.maxReconnectAttempts})`, 'info');
+                
+                setTimeout(() => {
+                    if (!this.isConnected) {
+                        this.connect();
+                    }
+                }, delay);
+            }
+            
+            async startRecording() {
+                try {
+                    if (!this.isConnected) {
+                        this.showNotification('Please connect to server first', 'warning');
+                        return;
+                    }
+                    
+                    if (this.isRecording) return;
+                    
+                    // Initialize audio context if not already done
+                    if (!this.audioContext) {
+                        this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                        console.log('Audio context initialized');
+                    }
+                    
+                    const stream = await navigator.mediaDevices.getUserMedia({ 
+                        audio: {
+                            sampleRate: this.sampleRate,
+                            channelCount: 1,
+                            echoCancellation: true,
+                            noiseSuppression: true
+                        } 
+                    });
+                    
+                    this.mediaRecorder = new MediaRecorder(stream, {
+                        mimeType: 'audio/webm;codecs=opus'
+                    });
+                    
+                    this.audioChunks = [];
+                    this.isRecording = true;
+                    this.recordingStartTime = Date.now();
+                    
+                    this.mediaRecorder.ondataavailable = (event) => {
+                        if (event.data.size > 0) {
+                            this.audioChunks.push(event.data);
+                        }
+                    };
+                    
+                    this.mediaRecorder.onstop = () => {
+                        // Show processing indicator for transcription mode
+                        if (this.currentMode === 'transcribe') {
+                            this.showNotification('Processing audio for transcription...', 'info');
+                        }
+                        this.processAudioChunks();
+                        stream.getTracks().forEach(track => track.stop());
+                    };
+                    
+                    this.mediaRecorder.start(100);
+                    this.updateRecordingUI();
+                    this.startRecordingTimer();
+                    this.showNotification('Recording started', 'success');
+                    
+                } catch (error) {
+                    console.error('Failed to start recording:', error);
+                    this.showNotification('Failed to start recording: ' + error.message, 'error');
+                }
+            }
+            
+            stopRecording() {
+                if (this.mediaRecorder && this.isRecording) {
+                    this.mediaRecorder.stop();
+                    this.isRecording = false;
+                    this.updateRecordingUI();
+                    
+                    if (this.recordingTimer) {
+                        clearInterval(this.recordingTimer);
+                        this.recordingTimer = null;
+                    }
+                    
+                    this.showNotification('Recording stopped', 'info');
+                }
+            }
+            
+            updateRecordingUI() {
+                const startBtn = document.getElementById('startRecordingBtn');
+                const stopBtn = document.getElementById('stopRecordingBtn');
+                const indicator = document.getElementById('recordingIndicator');
+                
+                if (this.isRecording) {
+                    startBtn.classList.add('hidden');
+                    stopBtn.classList.remove('hidden');
+                    indicator.classList.remove('hidden');
+                } else {
+                    startBtn.classList.remove('hidden');
+                    stopBtn.classList.add('hidden');
+                    indicator.classList.add('hidden');
+                }
+            }
+            
+            startRecordingTimer() {
+                this.recordingTimer = setInterval(() => {
+                    const elapsed = Math.floor((Date.now() - this.recordingStartTime) / 1000);
+                    const minutes = Math.floor(elapsed / 60);
+                    const seconds = elapsed % 60;
+                    document.getElementById('recordingTime').textContent = 
+                        `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                    
+                    // Auto-stop if max duration reached
+                    if (elapsed >= this.maxRecordingDuration) {
+                        this.stopRecording();
+                        this.showNotification('Recording stopped automatically (duration limit reached)', 'info');
+                    }
+                }, 1000);
+            }
+            
+            async processAudioChunks() {
+                try {
+                    console.log(`Processing audio chunks in ${this.currentMode} mode, chunks: ${this.audioChunks.length}`);
+                    
+                    if (this.audioChunks.length === 0) return;
+                    
+                    // Ensure audio context exists
+                    if (!this.audioContext) {
+                        console.error('Audio context not initialized');
+                        this.showNotification('Audio context not available', 'error');
+                        return;
+                    }
+                    
+                    const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
+                    console.log(`Audio blob created, size: ${audioBlob.size} bytes`);
+                    
+                    const arrayBuffer = await audioBlob.arrayBuffer();
+                    console.log(`Array buffer created, size: ${arrayBuffer.byteLength} bytes`);
+                    
+                    const audioBuffer = await this.audioContext.decodeAudioData(arrayBuffer);
+                    console.log(`Audio decoded, sample rate: ${audioBuffer.sampleRate}, duration: ${audioBuffer.duration}s`);
+                    
+                    const channelData = audioBuffer.getChannelData(0);
+                    let processedData = channelData;
+                    
+                    if (audioBuffer.sampleRate !== this.sampleRate) {
+                        console.log(`Downsampling from ${audioBuffer.sampleRate} to ${this.sampleRate}`);
+                        processedData = this.downsample(channelData, audioBuffer.sampleRate, this.sampleRate);
+                    }
+                    
+                    // For voice-voice mode, use the same method as transcription but with full pipeline
+                    if (this.currentMode === 'voice-voice') {
+                        console.log('Voice-voice mode: using transcription pipeline with full STT→LLM→TTS');
+                        const compressedData = this.compressAudioData(processedData);
+                        console.log(`Audio compressed, final size: ${compressedData.length} samples`);
+                        await this.sendAudioData(compressedData);
+                    } else {
+                        const compressedData = this.compressAudioData(processedData);
+                        console.log(`Audio compressed, final size: ${compressedData.length} samples`);
+                        await this.sendAudioData(compressedData);
+                    }
+                    
+                } catch (error) {
+                    console.error('Error processing audio:', error);
+                    this.showNotification('Failed to process audio: ' + error.message, 'error');
+                }
+            }
+            
+            downsample(channelData, originalSampleRate, targetSampleRate) {
+                const ratio = originalSampleRate / targetSampleRate;
+                const newLength = Math.round(channelData.length / ratio);
+                const result = new Float32Array(newLength);
+                
+                for (let i = 0; i < newLength; i++) {
+                    const index = Math.round(i * ratio);
+                    result[i] = channelData[index];
+                }
+                
+                return result;
+            }
+            
+            compressAudioData(audioData) {
+                if (this.compressionBits === 16) {
+                    const compressed = new Int16Array(audioData.length);
+                    for (let i = 0; i < audioData.length; i++) {
+                        compressed[i] = Math.max(-32768, Math.min(32767, Math.round(audioData[i] * 32767)));
+                    }
+                    return compressed;
+                } else if (this.compressionBits === 24) {
+                    const compressed = new Int32Array(audioData.length);
+                    for (let i = 0; i < audioData.length; i++) {
+                        compressed[i] = Math.round(audioData[i] * 8388607);
+                    }
+                    return compressed;
+                } else {
+                    return audioData; // 32-bit float
+                }
+            }
+            
+            async sendAudioData(audioData) {
+                try {
+                    console.log(`Sending audio data in ${this.currentMode} mode, data type:`, typeof audioData, audioData.constructor.name);
+                    
+                    const buffer = audioData.buffer;
+                    const blob = new Blob([buffer], { type: 'application/octet-stream' });
+                    
+                    return new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                            try {
+                                const base64 = reader.result.split(',')[1];
+                                
+                                // Determine message type based on current mode
+                                let messageType = 'audio_data';
+                                let userMessage = '🎤 Voice message sent';
+                                
+                                if (this.currentMode === 'transcribe') {
+                                    messageType = 'audio_transcription';
+                                    userMessage = '🎵 Audio sent for transcription';
+                                } else if (this.currentMode === 'voice-voice') {
+                                    messageType = 'audio_data';  // Use audio_data for full pipeline
+                                    userMessage = '🎤 Voice message sent (processing through AI pipeline)';
+                                }
+                                
+                                const message = { type: messageType, audio: base64 };
+                                console.log(`Sending ${messageType} message, audio size: ${base64.length} characters`);
+                                
+                                if (this.websocket.readyState === WebSocket.OPEN) {
+                                    const messageStr = JSON.stringify(message);
+                                    
+                                    if (messageStr.length > 5000000) {
+                                        this.showNotification('Audio file too large, please try a shorter recording', 'warning');
+                                        reject(new Error('Audio too large'));
+                                        return;
+                                    }
+                                    
+                                    this.websocket.send(messageStr);
+                                    this.addMessage('user', userMessage, 'voice');
+                                    console.log(`${messageType} message sent successfully`);
+                                    resolve();
+                                } else {
+                                    reject(new Error('WebSocket not open'));
+                                }
+                            } catch (error) {
+                                reject(error);
+                            }
+                        };
+                        reader.readAsDataURL(blob);
+                    });
+                    
+                } catch (error) {
+                    console.error('Failed to send audio data:', error);
+                    this.showNotification('Failed to send audio: ' + error.message, 'error');
+                }
+            }
+            
+
+            
+            sendTextMessage() {
+                const textInput = document.getElementById('textInput');
+                const text = textInput.value.trim();
+                
+                if (!text) return;
+                
+                console.log(`Sending text message: "${text}" in ${this.currentMode} mode`);
+                
+                if (this.websocket && this.websocket.readyState === WebSocket.OPEN) {
+                    const message = { 
+                        type: 'text_input', 
+                        text: text,
+                        mode: this.currentMode  // Send the current conversation mode
+                    };
+                    console.log('WebSocket message:', message);
+                    this.websocket.send(JSON.stringify(message));
+                    this.addMessage('user', text, 'text');
+                    textInput.value = '';
+                    this.showNotification('Text message sent', 'success');
+                    
+                    // Add a temporary "typing" indicator
+                    this.showTypingIndicator();
+                } else {
+                    console.error('WebSocket not open. State:', this.websocket?.readyState);
+                    this.showNotification('Not connected to server', 'warning');
+                }
+            }
+            
+            showTypingIndicator() {
+                const typingIndicator = document.getElementById('typingIndicator');
+                typingIndicator.classList.remove('hidden');
+                
+                // Hide after 3 seconds or when response is received
+                setTimeout(() => {
+                    typingIndicator.classList.add('hidden');
+                }, 3000);
+            }
+            
+            handleServerMessage(data) {
+                try {
+                    // Handle plain text messages (like "user speaking ...")
+                    if (typeof data === 'string' && !data.startsWith('{')) {
+                        console.log('Received server text message:', data);
+
+                        // Handle server acknowledgment messages and show them in conversation
+                        if (data.includes('user speaking')) {
+                            console.log('Server acknowledged: User started speaking');
+                            this.addMessage('system', '🎤 Speech detected - listening...', 'system');
+                            this.updateConversationState('Listening', 'Processing your speech...');
+                            // Interrupt any ongoing TTS playback (like index.html)
+                            this.stopAndClearAudioQueue();
+                        } else if (data.includes('user stop speaking')) {
+                            console.log('Server acknowledged: User stopped speaking');
+                            this.addMessage('system', '🔇 Speech ended - processing...', 'system');
+                            this.updateConversationState('Processing', 'Transcribing and generating response...');
+                        } else if (data.includes('transcript:')) {
+                            // Handle transcription messages
+                            const transcript = data.replace('transcript: ', '');
+                            console.log('Received transcription:', transcript);
+                            this.addMessage('user', `🎤 ${transcript}`, 'voice');
+                        } else if (data.includes('llm_response:')) {
+                            // Handle LLM response messages
+                            const response = data.replace('llm_response: ', '');
+                            console.log('Received LLM response:', response);
+                            this.addMessage('assistant', response, 'text');
+                        } else {
+                            // Handle any other server messages
+                            console.log('Received server message:', data);
+                            this.addMessage('system', `📢 ${data}`, 'system');
+                        }
+
+                        return;
+                    }
+
+                    const message = JSON.parse(data);
+                    console.log('Received server JSON message:', message);
+                    
+                    switch (message.type) {
+                        case 'connection':
+                            this.clientId = message.client_id;
+                            this.addMessage('system', `Connected! Client ID: ${message.client_id}`, 'system');
+                            break;
+                            
+                        case 'text_response':
+                            // Only show text response if we're in text-text mode
+                            // For text-voice mode, wait for TTS response to avoid duplicates
+                            if (this.currentMode === 'text-text') {
+                                this.addMessage('assistant', message.text, 'text');
+                                console.log(`Text response received in ${this.currentMode} mode`);
+                            } else {
+                                console.log(`Text response received in ${this.currentMode} mode - waiting for TTS response`);
+                                // Show a temporary processing message for text-voice mode
+                                if (this.currentMode === 'text-voice') {
+                                    this.showProcessingMessage('Processing audio response...');
+                                }
+                            }
+                            // Hide typing indicator when response is received
+                            document.getElementById('typingIndicator').classList.add('hidden');
+                            break;
+                            
+                        case 'tts_response':
+                            // For TTS response, always show the message (it includes both text and audio)
+                            this.addMessage('assistant', message.text, 'voice');
+                            this.playAudioResponse(message.audio);
+                            console.log(`TTS response received in ${this.currentMode} mode`);
+                            
+                            // Update realtime conversation state if active
+                            if (this.currentMode === 'realtime' && this.isRealtimeConversationActive) {
+                                this.realtimeIsProcessing = false;
+                                this.realtimeIsSpeaking = true;
+                                this.updateConversationState('Speaking', 'Playing AI response...');
+                                
+                                // Set up interruption detection for realtime mode
+                                this.setupRealtimeInterruption();
+                            }
+                            
+                            // Remove processing message if it exists
+                            this.removeProcessingMessage();
+                            
+                            // Hide typing indicator when response is received
+                            document.getElementById('typingIndicator').classList.add('hidden');
+                            break;
+                            
+                        case 'realtime_transcription':
+                            // Handle intermediate transcription in realtime mode
+                            if (this.currentMode === 'realtime' && this.isRealtimeConversationActive) {
+                                this.addMessage('user', `🎤 ${message.text}`, 'voice');
+                                console.log(`Realtime transcription: ${message.text}`);
+                                this.updateConversationState('Processing', 'Generating response...');
+
+                                // Clear streaming buffer after successful transcription
+                                this.streamingBufferF32 = [];
+                            }
+                            break;
+
+                        case 'realtime_tts_response':
+                            // Handle realtime TTS response
+                            if (this.currentMode === 'realtime' && this.isRealtimeConversationActive) {
+                                // Reset processing state
+                                this.realtimeIsProcessing = false;
+                                this.realtimeIsSpeaking = true;
+
+                                // Clear any pending audio
+                                this.streamingBufferF32 = [];
+
+                                // Add assistant message
+                                this.addMessage('assistant', message.text, 'voice');
+
+                                // Play audio with interruption support
+                                this.playRealtimeAudioResponse(message.audio);
+                                console.log(`Realtime TTS response received`);
+
+                                this.updateConversationState('Speaking', 'Playing AI response...');
+                            }
+                            break;
+                            
+                        case 'transcription_response':
+                            // Handle transcription response
+                            this.addMessage('assistant', `📝 ${message.text}`, 'text');
+                            console.log(`Transcription response received: ${message.text}`);
+                            break;
+                            
+                        case 'transcription_error':
+                            // Handle transcription error
+                            this.addMessage('assistant', `❌ **Transcription Error:** ${message.error}`, 'system');
+                            console.error(`Transcription error: ${message.error}`);
+                            break;
+                            
+                        case 'keepalive_ack':
+                            this.updateSessionDuration();
+                            break;
+                            
+                        case 'server_status':
+                            this.updateServerStatus(message);
+                            break;
+                            
+                        default:
+                            console.log('Unknown message type:', message.type, message);
+                    }
+                    
+                } catch (error) {
+                    console.error('Failed to parse server message:', error);
+                }
+            }
+            
+            addMessage(role, content, type = 'text') {
+                const chatContainer = document.getElementById('chatContainer');
+                const messageDiv = document.createElement('div');
+                messageDiv.className = 'message-bubble';
+                
+                const roleColors = {
+                    'user': 'bg-gradient-to-r from-blue-600 to-cyan-500',
+                    'assistant': 'bg-gradient-to-r from-indigo-500 to-purple-600',
+                    'system': 'bg-gradient-to-r from-slate-500 to-slate-600',
+                    'voice': 'bg-gradient-to-r from-emerald-500 to-teal-500'
+                };
+                
+                const roleIcons = {
+                    'user': 'fas fa-user',
+                    'assistant': 'fas fa-robot',
+                    'system': 'fas fa-info-circle',
+                    'voice': 'fas fa-microphone'
+                };
+                
+                messageDiv.innerHTML = `
+                    <div class="flex items-start space-x-3">
+                        <div class="w-8 h-8 ${roleColors[role]} rounded-full flex items-center justify-center flex-shrink-0">
+                            <i class="${roleIcons[role]} text-white text-sm"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="glass-effect rounded-lg p-4">
+                                <p class="text-white">${content}</p>
+                                <div class="text-xs text-white/60 mt-2">
+                                    ${new Date().toLocaleTimeString()}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                chatContainer.appendChild(messageDiv);
+                
+                // Smooth scroll to bottom with animation
+                this.scrollToBottom(chatContainer);
+            }
+            
+            scrollToBottom(container) {
+                // Smooth scroll to bottom
+                container.scrollTo({
+                    top: container.scrollHeight,
+                    behavior: 'smooth'
+                });
+                
+                // Fallback for older browsers
+                setTimeout(() => {
+                    container.scrollTop = container.scrollHeight;
+                }, 100);
+            }
+            
+            showProcessingMessage(message) {
+                // Remove any existing processing message first
+                this.removeProcessingMessage();
+                
+                const chatContainer = document.getElementById('chatContainer');
+                const processingDiv = document.createElement('div');
+                processingDiv.id = 'processingMessage';
+                processingDiv.className = 'message-bubble';
+                
+                processingDiv.innerHTML = `
+                    <div class="flex items-start space-x-3">
+                        <div class="w-8 h-8 bg-gradient-to-r from-amber-500 to-orange-500 rounded-full flex items-center justify-center flex-shrink-0">
+                            <i class="fas fa-cog text-white text-sm animate-spin"></i>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="glass-effect rounded-lg p-4">
+                                <p class="text-white">${message}</p>
+                                <div class="text-xs text-white/60 mt-2">
+                                    ${new Date().toLocaleTimeString()}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                
+                chatContainer.appendChild(processingDiv);
+                this.scrollToBottom(chatContainer);
+            }
+            
+            removeProcessingMessage() {
+                const processingMessage = document.getElementById('processingMessage');
+                if (processingMessage) {
+                    processingMessage.remove();
+                }
+            }
+            
+            playAudioResponse(audioBase64) {
+                try {
+                    const audio = new Audio(`data:audio/wav;base64,${audioBase64}`);
+                        
+                        // Store current audio for realtime interruption
+                        if (this.currentMode === 'realtime') {
+                            this.realtimeCurrentAudio = audio;
+                        }
+                        
+                        audio.onended = () => {
+                            // Update realtime state when audio finishes
+                            if (this.currentMode === 'realtime' && this.isRealtimeConversationActive) {
+                                this.realtimeIsSpeaking = false;
+                                this.updateConversationState('Listening', 'Ready for next input...');
+                            }
+                        };
+                        
+                        audio.play().catch(error => {
+                            console.error('Failed to play audio:', error);
+                            this.showNotification('Failed to play audio response', 'error');
+                            
+                            // Update realtime state on error
+                            if (this.currentMode === 'realtime' && this.isRealtimeConversationActive) {
+                                this.realtimeIsSpeaking = false;
+                                this.updateConversationState('Listening', 'Ready for next input...');
+                            }
+                        });
+                        
+                    } catch (error) {
+                        console.error('Error playing audio response:', error);
+                        this.showNotification('Error playing audio response', 'error');
+                    }
+                }
+            
+            playRealtimeAudioResponse(audioBase64) {
+                try {
+                    // Stop any currently playing audio
+                    if (this.realtimeCurrentAudio) {
+                        this.realtimeCurrentAudio.pause();
+                        this.realtimeCurrentAudio = null;
+                    }
+                    
+                    const audio = new Audio(`data:audio/wav;base64,${audioBase64}`);
+                    this.realtimeCurrentAudio = audio;
+                    
+                    // Set up event handlers for interruption support
+                    audio.onended = () => {
+                        this.realtimeIsSpeaking = false;
+                        this.realtimeCurrentAudio = null;
+                        this.updateConversationState('Listening', 'Ready for next input...');
+                        
+                        // Reset audio queue after playback
+                        this.realtimeAudioQueue = [];
+                    };
+                    
+                    audio.onerror = (error) => {
+                        console.error('Realtime audio playback error:', error);
+                        this.realtimeIsSpeaking = false;
+                        this.realtimeCurrentAudio = null;
+                        this.updateConversationState('Listening', 'Ready for next input...');
+                    };
+                    
+                    // Play audio
+                    audio.play().then(() => {
+                        console.log('Realtime audio playback started');
+                    }).catch(error => {
+                        console.error('Failed to play realtime audio:', error);
+                        this.showNotification('Failed to play audio response', 'error');
+                        this.realtimeIsSpeaking = false;
+                        this.updateConversationState('Listening', 'Ready for next input...');
+                    });
+                    
+                } catch (error) {
+                    console.error('Error playing realtime audio response:', error);
+                    this.showNotification('Error playing audio response', 'error');
+                    this.realtimeIsSpeaking = false;
+                    this.updateConversationState('Listening', 'Ready for next input...');
+                }
+            }
+            
+            updateSessionDuration() {
+                if (this.sessionStartTime) {
+                    const duration = Math.floor((Date.now() - this.sessionStartTime) / 1000);
+                    const minutes = Math.floor(duration / 60);
+                    const seconds = duration % 60;
+                    document.getElementById('sessionDuration').textContent = 
+                        `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                }
+            }
+            
+            updateServerStatus(status) {
+                // Could be used for server health monitoring
+                console.log('Server status:', status);
+            }
+            
+            showSessionInfo() {
+                document.getElementById('sessionInfo').classList.remove('hidden');
+                document.getElementById('clientId').textContent = this.clientId || '-';
+                document.getElementById('sessionStatus').textContent = 'Active';
+                this.updateSessionDuration();
+            }
+            
+            hideSessionInfo() {
+                document.getElementById('sessionInfo').classList.add('hidden');
+            }
+            
+            clearChat() {
+                const chatContainer = document.getElementById('chatContainer');
+                chatContainer.innerHTML = `
+                    <div class="text-center text-white/60 py-8">
+                        <i class="fas fa-comments text-4xl mb-4"></i>
+                        <p>Chat cleared. Start a new conversation!</p>
+                    </div>
+                `;
+                this.showNotification('Chat cleared', 'success');
+            }
+            
+            showSettings() {
+                document.getElementById('settingsModal').classList.remove('hidden');
+            }
+            
+            hideSettings() {
+                document.getElementById('settingsModal').classList.add('hidden');
+            }
+            
+            saveSettings() {
+                this.sampleRate = parseInt(document.getElementById('sampleRateSelect').value);
+                this.compressionBits = parseInt(document.getElementById('compressionSelect').value);
+                this.maxRecordingDuration = parseInt(document.getElementById('maxDurationSelect').value);
+                
+                localStorage.setItem('voiceAssistantSettings', JSON.stringify({
+                    sampleRate: this.sampleRate,
+                    compressionBits: this.compressionBits,
+                    maxRecordingDuration: this.maxRecordingDuration
+                }));
+                
+                this.hideSettings();
+                this.showNotification('Settings saved successfully', 'success');
+            }
+            
+            loadSettings() {
+                const saved = localStorage.getItem('voiceAssistantSettings');
+                if (saved) {
+                    const settings = JSON.parse(saved);
+                    this.sampleRate = settings.sampleRate || 22050;
+                    this.compressionBits = settings.compressionBits || 16;
+                    this.maxRecordingDuration = settings.maxRecordingDuration || 30;
+                    
+                    document.getElementById('sampleRateSelect').value = this.sampleRate;
+                    document.getElementById('compressionSelect').value = this.compressionBits;
+                    document.getElementById('maxDurationSelect').value = this.maxRecordingDuration;
+                }
+            }
+            
+            resetSettings() {
+                this.sampleRate = 22050;
+                this.compressionBits = 16;
+                this.maxRecordingDuration = 30;
+                
+                document.getElementById('sampleRateSelect').value = this.sampleRate;
+                document.getElementById('compressionSelect').value = this.compressionBits;
+                document.getElementById('maxDurationSelect').value = this.maxRecordingDuration;
+                
+                localStorage.removeItem('voiceAssistantSettings');
+                this.showNotification('Settings reset to defaults', 'info');
+            }
+            
+            showNotification(message, type = 'info') {
+                const notifications = document.getElementById('notifications');
+                const notification = document.createElement('div');
+                
+                const colors = {
+                    'success': 'bg-emerald-600',
+                    'error': 'bg-red-600',
+                    'warning': 'bg-amber-600',
+                    'info': 'bg-blue-600'
+                };
+                
+                notification.className = `${colors[type]} text-white px-6 py-4 rounded-xl shadow-premium notification glass-effect`;
+                notification.innerHTML = `
+                    <div class="flex items-center space-x-3">
+                        <i class="fas fa-${this.getNotificationIcon(type)} text-lg"></i>
+                        <span class="font-medium">${message}</span>
+                    </div>
+                `;
+                
+                notifications.appendChild(notification);
+                
+                setTimeout(() => {
+                    notification.remove();
+                }, 5000);
+            }
+            
+            getNotificationIcon(type) {
+                const icons = {
+                    'success': 'check-circle',
+                    'error': 'exclamation-circle',
+                    'warning': 'exclamation-triangle',
+                    'info': 'info-circle'
+                };
+                return icons[type] || 'info-circle';
+            }
+            
+            updateUI() {
+                const connectBtn = document.getElementById('connectBtn');
+                const disconnectBtn = document.getElementById('disconnectBtn');
+                const startRecordingBtn = document.getElementById('startRecordingBtn');
+                
+                connectBtn.classList.toggle('hidden', this.isConnected);
+                disconnectBtn.classList.toggle('hidden', !this.isConnected);
+                startRecordingBtn.disabled = !this.isConnected;
+            }
+            
+            // ===== CONTINUOUS STREAMING HELPERS (like index.html) =====
+
+            downsampleTo16k(inputF32, inSampleRate) {
+                if (inSampleRate === this.OUT_SR) return inputF32;
+                const ratio = inSampleRate / this.OUT_SR;
+                const outLen = Math.floor(inputF32.length / ratio);
+                const out = new Float32Array(outLen);
+                for (let i = 0; i < outLen; i++) {
+                    const pos = i * ratio;
+                    const idxL = Math.floor(pos);
+                    const idxH = Math.min(idxL + 1, inputF32.length - 1);
+                    const t = pos - idxL;
+                    out[i] = (1 - t) * inputF32[idxL] + t * inputF32[idxH];
+                }
+                return out;
+            }
+
+            floatToInt16Bytes(f32) {
+                const out = new Int16Array(f32.length);
+                for (let i = 0; i < f32.length; i++) {
+                    let s = Math.max(-1, Math.min(1, f32[i]));
+                    out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                }
+                return new Uint8Array(out.buffer);
+            }
+
+            drainAndSendStreaming() {
+                let total = 0;
+                this.streamingBufferF32.forEach(b => (total += b.length));
+                if (total < this.CHUNK_SIZE) return;
+
+                const merged = new Float32Array(total);
+                let off = 0;
+                for (const b of this.streamingBufferF32) { merged.set(b, off); off += b.length; }
+                this.streamingBufferF32.length = 0;
+
+                const usable = merged.length - (merged.length % this.CHUNK_SIZE);
+                const toSend = merged.subarray(0, usable);
+                const leftover = merged.subarray(usable);
+
+                const bytes = this.floatToInt16Bytes(toSend);
+                if (this.websocket && this.websocket.readyState === WebSocket.OPEN) {
+                    this.websocket.send(bytes);
+                }
+
+                if (leftover.length) this.streamingBufferF32.push(leftover);
+            }
+
+            // ===== REALTIME CONVERSATION METHODS =====
+
+            async startRealtimeConversation() {
+                try {
+                    // Double-check connection status
+                    if (!this.isConnected || !this.websocket || this.websocket.readyState !== WebSocket.OPEN) {
+                        this.showNotification('Connection lost - reconnecting first...', 'warning');
+                        await this.connect();
+                        // Wait a bit for connection to stabilize
+                        await new Promise(resolve => setTimeout(resolve, 1000));
+
+                        if (!this.isConnected) {
+                            this.showNotification('Failed to reconnect, cannot start conversation', 'error');
+                            return;
+                        }
+                    }
+
+                    if (this.isRealtimeConversationActive) {
+                        this.showNotification('Conversation already active', 'info');
+                        return;
+                    }
+
+                    this.showNotification('Starting realtime conversation...', 'info');
+                    this.updateConversationState('Initializing', 'Setting up audio streaming...');
+
+                    // Initialize audio context for streaming
+                    if (!this.realtimeAudioContext) {
+                        this.realtimeAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    }
+
+                    // Initialize playback gain node for TTS (like index.html)
+                    if (!this.playbackGainNode) {
+                        this.playbackGainNode = this.realtimeAudioContext.createGain();
+                        this.playbackGainNode.connect(this.realtimeAudioContext.destination);
+                    }
+
+                    // Get microphone stream for continuous streaming
+                    this.realtimeStream = await navigator.mediaDevices.getUserMedia({
+                        audio: {
+                            echoCancellation: true,
+                            noiseSuppression: true,
+                            autoGainControl: true
+                        }
+                    });
+
+                    // Set the flag BEFORE initializing streaming
+                    this.isRealtimeConversationActive = true;
+                    console.log('Realtime conversation flag set to true');
+                    // Initialize continuous audio streaming (like index.html)
+                    console.log('Initializing continuous audio streaming...');
+                    await this.initializeContinuousStreaming();
+                    console.log('Continuous streaming initialization complete');
+
+                    this.updateRealtimeUI();
+                    this.updateConversationState('Listening', 'Streaming audio to server...');
+                    this.showNotification('Realtime conversation started!', 'success');
+                    console.log('Realtime conversation streaming setup complete');
+
+                } catch (error) {
+                    console.error('Failed to start realtime conversation:', error);
+                    this.showNotification('Failed to start conversation: ' + error.message, 'error');
+                    this.updateConversationState('Error', 'Failed to initialize');
+
+                    // Reset flag on error
+                    this.isRealtimeConversationActive = false;
+                }
+            }
+            
+            // VAD is handled on the server side only - no client-side VAD needed
+            async initializeContinuousStreaming() {
+                try {
+                    console.log('Initializing continuous audio streaming...');
+
+                    // Create audio source from stream
+                    this.streamingSource = this.realtimeAudioContext.createMediaStreamSource(this.realtimeStream);
+
+                    // Create script processor for streaming audio data (like index.html)
+                    const BUFF_SZ = 2048;
+                    this.streamingProcessor = this.realtimeAudioContext.createScriptProcessor(BUFF_SZ, 1, 1);
+
+                    // Clear streaming buffer
+                    this.streamingBufferF32 = [];
+
+                    // Set up audio processing for continuous streaming
+                    this.streamingProcessor.onaudioprocess = (event) => {
+                        if (!this.isRealtimeConversationActive) return;
+
+                        const inputBuffer = event.inputBuffer;
+                        const inputData = inputBuffer.getChannelData(0);
+
+                        // Downsample to 16kHz and add to streaming buffer
+                        const f32_16k = this.downsampleTo16k(inputData, this.realtimeAudioContext.sampleRate);
+                        this.streamingBufferF32.push(f32_16k);
+
+                        // Send audio chunks when ready
+                        this.drainAndSendStreaming();
+                    };
+
+                    // Connect the audio processing chain
+                    this.streamingSource.connect(this.streamingProcessor);
+                    this.streamingProcessor.connect(this.realtimeAudioContext.destination);
+
+                    console.log('Continuous streaming initialized successfully');
+
+                } catch (error) {
+                    console.error('Failed to initialize continuous streaming:', error);
+                    throw error;
+                }
+            }
+            
+            createWavBuffer(audioData, sampleRate) {
+                const length = audioData.length;
+                const buffer = new ArrayBuffer(44 + length * 2);
+                const view = new DataView(buffer);
+                
+                // WAV header
+                const writeString = (offset, string) => {
+                    for (let i = 0; i < string.length; i++) {
+                        view.setUint8(offset + i, string.charCodeAt(i));
+                    }
+                };
+                
+                writeString(0, 'RIFF');
+                view.setUint32(4, 36 + length * 2, true);
+                writeString(8, 'WAVE');
+                writeString(12, 'fmt ');
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true);
+                view.setUint16(22, 1, true);
+                view.setUint32(24, sampleRate, true);
+                view.setUint32(28, sampleRate * 2, true);
+                view.setUint16(32, 2, true);
+                view.setUint16(34, 16, true);
+                writeString(36, 'data');
+                view.setUint32(40, length * 2, true);
+                
+                // Write audio data
+                const audioView = new Int16Array(buffer, 44);
+                audioView.set(audioData);
+                
+                return buffer;
+            }
+            
+            arrayBufferToBase64(buffer) {
+                let binary = '';
+                const bytes = new Uint8Array(buffer);
+                for (let i = 0; i < bytes.byteLength; i++) {
+                    binary += String.fromCharCode(bytes[i]);
+                }
+                return btoa(binary);
+            }
+            
+            async sendWavAudioData(wavBuffer) {
+                try {
+                    // Check connection status first
+                    if (!this.isConnected || !this.websocket || this.websocket.readyState !== WebSocket.OPEN) {
+                        console.error('WebSocket not connected, cannot send audio data');
+                        this.updateConversationState('Error', 'Connection lost - reconnecting...');
+                        this.realtimeIsProcessing = false;
+                        
+                        // Try to reconnect
+                        await this.connect();
+                        return;
+                    }
+                    
+                    console.log(`Sending WAV audio: ${wavBuffer.byteLength} bytes`);
+                    
+                    // Convert to base64
+                    const base64 = this.arrayBufferToBase64(wavBuffer);
+                    
+                    const message = { 
+                        type: 'audio_data', 
+                        audio: base64,
+                        mode: 'realtime',
+                        format: 'wav',
+                        sampleRate: this.sampleRate
+                    };
+                    
+                    if (this.websocket.readyState === WebSocket.OPEN) {
+                        this.websocket.send(JSON.stringify(message));
+                        console.log('WAV audio sent successfully');
+                        this.updateConversationState('Processing', 'Analyzing speech...');
+                        
+                        // Set a timeout for response
+                        setTimeout(() => {
+                            if (this.realtimeIsProcessing && this.isRealtimeConversationActive) {
+                                console.log('Response timeout - resetting state');
+                                this.realtimeIsProcessing = false;
+                                this.updateConversationState('Listening', 'Ready for speech...');
+                            }
+                        }, 10000); // 10 second timeout
+                    } else {
+                        throw new Error('WebSocket closed during processing');
+                    }
+                    
+                } catch (error) {
+                    console.error('Failed to send WAV audio data:', error);
+                    this.updateConversationState('Error', 'Failed to send audio');
+                    this.realtimeIsProcessing = false;
+                }
+            }
+
+
+
+
+            // ===== TTS INTERRUPT FUNCTION (like index.html) =====
+
+            stopAndClearAudioQueue() {
+                // Clear any pending audio playback queue
+                if (this.realtimeCurrentAudio) {
+                    this.realtimeCurrentAudio.pause();
+                    this.realtimeCurrentAudio = null;
+                }
+
+                // Disconnect the old gain node to stop any playing/scheduled audio (like index.html)
+                if (this.playbackGainNode) {
+                    this.playbackGainNode.disconnect();
+                    // Create and connect a new gain node for future playback
+                    this.playbackGainNode = this.realtimeAudioContext.createGain();
+                    this.playbackGainNode.connect(this.realtimeAudioContext.destination);
+                }
+
+                console.log('--- TTS playback interrupted and queue cleared ---');
+            }
+
+            // VAD testing methods removed - VAD is server-side only
+            // VAD visual feedback removed - server handles all VAD
+            // VAD threshold methods removed - VAD is server-side only
+            // All VAD methods removed - VAD is handled server-side only
+            
+            startRealtimeRecording() {
+                if (!this.realtimeStream) {
+                    console.error('No realtime stream available');
+                    return;
+                }
+                
+                try {
+                    // Configure media recorder with optimal settings
+                    const options = {
+                        mimeType: 'audio/webm;codecs=opus',
+                        audioBitsPerSecond: 128000
+                    };
+                    
+                    // Check if the mimeType is supported
+                    if (!MediaRecorder.isTypeSupported(options.mimeType)) {
+                        console.warn('Opus codec not supported, falling back to default');
+                        options.mimeType = 'audio/webm';
+                    }
+                    
+                    this.realtimeMediaRecorder = new MediaRecorder(this.realtimeStream, options);
+                
+                this.realtimeMediaRecorder.ondataavailable = (event) => {
+                        if (event.data.size > 0 && this.isRealtimeConversationActive) {
+                        this.processRealtimeAudioChunk(event.data);
+                    }
+                };
+                
+                    this.realtimeMediaRecorder.onerror = (error) => {
+                        console.error('MediaRecorder error:', error);
+                        this.updateConversationState('Error', 'Recording error');
+                    };
+                    
+                    this.realtimeMediaRecorder.onstop = () => {
+                        console.log('MediaRecorder stopped');
+                    };
+                    
+                    // Start recording with small time slices for responsiveness
+                    this.realtimeMediaRecorder.start(50); // 50ms chunks for better responsiveness
+                    console.log('Realtime recording started');
+                    
+                } catch (error) {
+                    console.error('Failed to start realtime recording:', error);
+                    this.updateConversationState('Error', 'Failed to start recording');
+                }
+            }
+            
+            processRealtimeAudioChunk(audioChunk) {
+                // Only store audio chunks when we're actively listening and speech is detected
+                if (!this.isRealtimeConversationActive) {
+                    return;
+                }
+                
+                // Store audio chunk for processing
+                if (!this.realtimeAudioQueue) {
+                    this.realtimeAudioQueue = [];
+                }
+                
+                // Add chunk to queue - VAD will determine when to process
+                this.realtimeAudioQueue.push(audioChunk);
+                
+                // Prevent queue from growing too large (max ~10 seconds of audio)
+                if (this.realtimeAudioQueue.length > 200) { // 200 * 50ms = 10 seconds
+                    console.warn('Audio queue too large, removing oldest chunks');
+                    this.realtimeAudioQueue = this.realtimeAudioQueue.slice(-100); // Keep last 5 seconds
+                }
+            }
+            
+            async processRealtimeAudio() {
+                if (this.realtimeIsProcessing || this.rawAudioBuffer.length === 0) {
+                    console.log('Cannot process audio - already processing or empty buffer');
+                    return;
+                }
+                
+                this.realtimeIsProcessing = true;
+                this.updateConversationState('Processing', 'Converting speech to text...');
+                
+                try {
+                    // Concatenate all audio chunks
+                    const totalSamples = this.rawAudioBuffer.reduce((sum, chunk) => sum + chunk.length, 0);
+                    const concatenatedAudio = new Int16Array(totalSamples);
+                    
+                    let offset = 0;
+                    for (const chunk of this.rawAudioBuffer) {
+                        concatenatedAudio.set(chunk, offset);
+                        offset += chunk.length;
+                    }
+                    
+                    console.log(`Processing raw audio: ${totalSamples} samples (${(totalSamples / this.sampleRate).toFixed(2)}s)`);
+                    
+                    // Check minimum audio duration and quality
+                    const duration = totalSamples / this.sampleRate;
+                    if (duration < 0.8) { // Increased minimum duration
+                        console.log('Audio too short, likely accidental sound');
+                        this.realtimeIsProcessing = false;
+                        this.updateConversationState('Listening', 'Ready for speech...');
+                        return;
+                    }
+                    
+                    // Check if audio has sufficient energy (not just silence)
+                    let totalEnergy = 0;
+                    for (let i = 0; i < concatenatedAudio.length; i++) {
+                        totalEnergy += Math.abs(concatenatedAudio[i]);
+                    }
+                    const averageEnergy = totalEnergy / concatenatedAudio.length;
+                    
+                    if (averageEnergy < 100) { // Minimum energy threshold
+                        console.log('Audio too quiet, likely background noise');
+                        this.realtimeIsProcessing = false;
+                        this.updateConversationState('Listening', 'Ready for speech...');
+                        return;
+                    }
+                    
+                    console.log(`Audio quality check: duration=${duration.toFixed(2)}s, energy=${averageEnergy.toFixed(0)}`);
+                    
+                    // Create WAV buffer
+                    const wavBuffer = this.createWavBuffer(concatenatedAudio, this.sampleRate);
+                    
+                    // Clear the raw audio buffer
+                    this.rawAudioBuffer = [];
+                    
+                    // Send WAV data to server
+                    await this.sendWavAudioData(wavBuffer);
+                    
+                } catch (error) {
+                    console.error('Error processing raw audio:', error);
+                    this.updateConversationState('Error', 'Failed to process audio');
+                    this.realtimeIsProcessing = false;
+                    
+                    // Try to recover
+                    setTimeout(() => {
+                        if (this.isRealtimeConversationActive) {
+                            this.updateConversationState('Listening', 'Ready for speech...');
+                        }
+                    }, 2000);
+                }
+            }
+            
+            async sendRealtimeAudioData(audioData) {
+                try {
+                    // Check connection status first
+                    if (!this.isConnected || !this.websocket || this.websocket.readyState !== WebSocket.OPEN) {
+                        console.error('WebSocket not connected, cannot send audio data');
+                        this.updateConversationState('Error', 'Connection lost - reconnecting...');
+                        this.realtimeIsProcessing = false;
+                        
+                        // Try to reconnect
+                        await this.connect();
+                        return;
+                    }
+                    
+                    const buffer = audioData.buffer;
+                    const blob = new Blob([buffer], { type: 'application/octet-stream' });
+                    
+                    console.log(`Sending realtime audio: ${blob.size} bytes`);
+                    
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        try {
+                            const base64 = reader.result.split(',')[1];
+                            
+                            const message = { 
+                                type: 'audio_data', 
+                                audio: base64,
+                                mode: 'realtime',
+                                sampleRate: this.sampleRate
+                            };
+                            
+                            if (this.websocket.readyState === WebSocket.OPEN) {
+                                this.websocket.send(JSON.stringify(message));
+                                console.log('Realtime audio sent successfully');
+                                this.updateConversationState('Processing', 'Analyzing speech...');
+                                
+                                // Set a timeout for response
+                                setTimeout(() => {
+                                    if (this.realtimeIsProcessing && this.isRealtimeConversationActive) {
+                                        console.log('Response timeout - resetting state');
+                                        this.realtimeIsProcessing = false;
+                                        this.updateConversationState('Listening', 'Ready for speech...');
+                                    }
+                                }, 10000); // 10 second timeout
+                            } else {
+                                throw new Error('WebSocket closed during processing');
+                            }
+                        } catch (error) {
+                            console.error('Failed to send realtime audio:', error);
+                            this.updateConversationState('Error', 'Failed to send audio');
+                            this.realtimeIsProcessing = false;
+                            
+                            // Try to recover
+                            setTimeout(() => {
+                                if (this.isRealtimeConversationActive) {
+                                    this.updateConversationState('Listening', 'Ready for speech...');
+                                }
+                            }, 2000);
+                        }
+                    };
+                    
+                    reader.onerror = (error) => {
+                        console.error('FileReader error:', error);
+                        this.realtimeIsProcessing = false;
+                        this.updateConversationState('Error', 'Failed to process audio');
+                    };
+                    
+                    reader.readAsDataURL(blob);
+                    
+                } catch (error) {
+                    console.error('Failed to send realtime audio data:', error);
+                    this.updateConversationState('Error', 'Failed to send audio');
+                    this.realtimeIsProcessing = false;
+                }
+            }
+            
+            interruptRealtimeSpeech() {
+                console.log('Interrupting realtime speech');
+                
+                // Stop current audio playback
+                if (this.realtimeCurrentAudio) {
+                    try {
+                    this.realtimeCurrentAudio.pause();
+                        this.realtimeCurrentAudio.currentTime = 0;
+                    this.realtimeCurrentAudio = null;
+                    } catch (e) {
+                        console.error('Error stopping audio:', e);
+                    }
+                }
+                
+                // Reset speaking state
+                this.realtimeIsSpeaking = false;
+                
+                // Clear audio queue to prevent overlap
+                this.realtimeAudioQueue = [];
+                
+                // If we're processing, mark it for interruption
+                if (this.realtimeIsProcessing) {
+                    console.log('Also interrupting processing');
+                    // Send interruption signal to server if needed
+                    // The server should handle this via the interruption_requested flag
+                }
+                
+                this.updateConversationState('Listening', 'Speech interrupted, listening...');
+            }
+            
+            updateConversationState(state, description) {
+                const stateIndicator = document.getElementById('stateIndicator');
+                const stateDescription = document.getElementById('stateDescription');
+                const conversationState = document.getElementById('conversationState');
+                
+                if (stateIndicator && stateDescription && conversationState) {
+                    stateIndicator.textContent = state;
+                    stateDescription.textContent = description;
+                    
+                    // Update colors based on state
+                    const colors = {
+                        'Ready': 'text-gray-400',
+                        'Initializing': 'text-blue-400',
+                        'Listening': 'text-green-400',
+                        'Processing': 'text-yellow-400',
+                        'Speaking': 'text-purple-400',
+                        'Error': 'text-red-400'
+                    };
+                    
+                    stateIndicator.className = `text-lg font-semibold ${colors[state] || 'text-white'}`;
+                    
+                    // Update conversation state container styling
+                    conversationState.className = `text-center p-3 bg-white/5 rounded-lg conversation-state ${state.toLowerCase()}`;
+                    
+                    // Add visual feedback for active states
+                    if (state === 'Listening' || state === 'Processing' || state === 'Speaking') {
+                        conversationState.classList.add('active');
+                    } else if (state === 'Error') {
+                        conversationState.classList.add('error');
+                    } else {
+                        conversationState.classList.remove('active', 'error');
+                    }
+                }
+            }
+            
+            updateRealtimeUI() {
+                const startBtn = document.getElementById('startConversationBtn');
+                const stopBtn = document.getElementById('stopConversationBtn');
+                const conversationState = document.getElementById('conversationState');
+                
+                if (this.isRealtimeConversationActive) {
+                    startBtn.classList.add('hidden');
+                    stopBtn.classList.remove('hidden');
+                    conversationState.classList.remove('hidden');
+                } else {
+                    startBtn.classList.remove('hidden');
+                    stopBtn.classList.add('hidden');
+                    conversationState.classList.add('hidden');
+                    
+                    // Double-check that state is correct
+                    this.updateConversationState('Ready', 'Click to start conversation');
+                }
+            }
+            
+            stopRealtimeConversation() {
+                try {
+                    // Set flags first to stop all monitoring
+                    this.isRealtimeConversationActive = false;
+                    this.realtimeIsProcessing = false;
+                    this.realtimeIsSpeaking = false;
+
+                    // Stop streaming processor
+                    if (this.streamingProcessor) {
+                        try {
+                            this.streamingProcessor.disconnect();
+                        } catch (e) {
+                            console.log('Streaming processor already disconnected');
+                        }
+                        this.streamingProcessor = null;
+                    }
+
+                    // Stop streaming source
+                    if (this.streamingSource) {
+                        try {
+                            this.streamingSource.disconnect();
+                        } catch (e) {
+                            console.log('Streaming source already disconnected');
+                        }
+                        this.streamingSource = null;
+                    }
+
+                    // Stop recording (legacy)
+                    if (this.realtimeMediaRecorder) {
+                        this.realtimeMediaRecorder.stop();
+                        this.realtimeMediaRecorder = null;
+                    }
+
+                    // VAD is handled server-side, no cleanup needed
+
+                    // Stop stream
+                    if (this.realtimeStream) {
+                        this.realtimeStream.getTracks().forEach(track => track.stop());
+                        this.realtimeStream = null;
+                    }
+
+                    // Clear all audio buffers and queues
+                    this.streamingBufferF32 = [];
+                    this.realtimeAudioQueue = [];
+
+                    // Stop any playing audio
+                    if (this.realtimeCurrentAudio) {
+                        this.realtimeCurrentAudio.pause();
+                        this.realtimeCurrentAudio = null;
+                    }
+
+                    // Update UI immediately
+                    this.updateRealtimeUI();
+                    this.updateConversationState('Ready', 'Click to start conversation');
+
+                    this.showNotification('Realtime conversation stopped', 'info');
+
+                    console.log('Realtime conversation fully stopped and cleaned up');
+
+                } catch (error) {
+                    console.error('Error stopping realtime conversation:', error);
+                    this.showNotification('Error stopping conversation: ' + error.message, 'error');
+                }
+            }
+            
+            setupRealtimeInterruption() {
+                // Set up microphone monitoring to detect when user starts speaking
+                if (this.realtimeVAD && this.realtimeIsSpeaking) {
+                    // The VAD will automatically detect speech and call onRealtimeSpeechStart
+                    // which will interrupt the current speech
+                }
+            }
+            
+            base64ToBlob(base64, mimeType) {
+                const byteCharacters = atob(base64);
+                const byteNumbers = new Array(byteCharacters.length);
+                for (let i = 0; i < byteCharacters.length; i++) {
+                    byteNumbers[i] = byteCharacters.charCodeAt(i);
+                }
+                const byteArray = new Uint8Array(byteNumbers);
+                return new Blob([byteArray], { type: mimeType });
+            }
+            
+            destroyAudioContext() {
+                if (this.realtimeAudioContext) {
+                    try {
+                        console.log('Destroying audio context...');
+                        this.realtimeAudioContext.close();
+                        this.realtimeAudioContext = null;
+                        console.log('Audio context destroyed');
+                    } catch (error) {
+                        console.error('Error destroying audio context:', error);
+                    }
+                }
+            }
+            
+            // Emergency reset method for conversation state
+            forceResetConversationState() {
+                console.log('Force resetting conversation state...');
+                
+                // Reset all flags
+                this.isRealtimeConversationActive = false;
+                this.realtimeIsProcessing = false;
+                this.realtimeIsSpeaking = false;
+                
+                // Force stop any media recorder
+                if (this.realtimeMediaRecorder) {
+                    try {
+                        this.realtimeMediaRecorder.stop();
+                    } catch (e) {
+                        console.log('MediaRecorder already stopped');
+                    }
+                    this.realtimeMediaRecorder = null;
+                }
+                
+                // Force stop stream
+                if (this.realtimeStream) {
+                    try {
+                        this.realtimeStream.getTracks().forEach(track => track.stop());
+                    } catch (e) {
+                        console.log('Stream tracks already stopped');
+                    }
+                    this.realtimeStream = null;
+                }
+                
+                // Destroy audio context
+                this.destroyAudioContext();
+                
+                // Update UI
+                this.updateRealtimeUI();
+                this.updateConversationState('Ready', 'Click to start conversation');
+                
+                console.log('Conversation state force reset complete');
+            }
+        }
+        
+        // Initialize the application
+        let voiceAssistant;
+        
+        window.addEventListener('load', () => {
+            voiceAssistant = new VoiceAssistantPro();
+        });
+        
+        // Global functions for external access
+        
+        // Global functions for VAD testing
+        window.testVAD = () => voiceAssistant?.testVADDetection();
+        window.forceSpeechStart = () => voiceAssistant?.forceSpeechStart();
+        window.forceSpeechEnd = () => voiceAssistant?.forceSpeechEnd();
+        window.setVADThreshold = (threshold) => voiceAssistant?.setVADThreshold(threshold);
+        window.voiceAssistant = {
+            connect: () => voiceAssistant?.connect(),
+            disconnect: () => voiceAssistant?.disconnect(),
+            startRecording: () => voiceAssistant?.startRecording(),
+            stopRecording: () => voiceAssistant?.stopRecording(),
+            sendText: () => voiceAssistant?.sendTextMessage(),
+            clearChat: () => voiceAssistant?.clearChat(),
+            showSettings: () => voiceAssistant?.showSettings(),
+            startRealtimeConversation: () => voiceAssistant?.startRealtimeConversation(),
+            stopRealtimeConversation: () => voiceAssistant?.stopRealtimeConversation(),
+            forceResetConversation: () => voiceAssistant?.forceResetConversationState(),
+            destroyAudio: () => voiceAssistant?.destroyAudioContext()
+        };
+    </script>
+</body>
+</html> 

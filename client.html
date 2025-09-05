@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Assistant Client</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1000px;
+            margin: 0 auto;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+        }
+
+        h1 {
+            text-align: center;
+            color: #4a5568;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn-primary {
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+            color: white;
+        }
+
+        .btn-danger {
+            background: linear-gradient(45deg, #f44336, #da190b);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: linear-gradient(45deg, #2196F3, #0b7dda);
+            color: white;
+        }
+
+        button:disabled {
+            background: #cccccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .status {
+            text-align: center;
+            margin: 20px 0;
+            padding: 15px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 1.1em;
+        }
+
+        .status.connected {
+            background: linear-gradient(45deg, #d4edda, #c3e6cb);
+            color: #155724;
+            border: 2px solid #c3e6cb;
+        }
+
+        .status.disconnected {
+            background: linear-gradient(45deg, #f8d7da, #f5c6cb);
+            color: #721c24;
+            border: 2px solid #f5c6cb;
+        }
+
+        .status.speaking {
+            background: linear-gradient(45deg, #fff3cd, #ffeeba);
+            color: #856404;
+            border: 2px solid #ffeeba;
+        }
+
+        .conversation {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 20px;
+            max-height: 400px;
+            overflow-y: auto;
+            margin: 20px 0;
+            border: 2px solid #e9ecef;
+        }
+
+        .message {
+            margin: 10px 0;
+            padding: 12px 18px;
+            border-radius: 20px;
+            max-width: 80%;
+            word-wrap: break-word;
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            background: linear-gradient(45deg, #e3f2fd, #bbdefb);
+            color: #1565c0;
+            margin-left: auto;
+            text-align: right;
+            border: 1px solid #bbdefb;
+        }
+
+        .message.agent {
+            background: linear-gradient(45deg, #f3e5f5, #e1bee7);
+            color: #4a148c;
+            margin-right: auto;
+            border: 1px solid #e1bee7;
+        }
+
+        .message.system {
+            background: linear-gradient(45deg, #fff8e1, #ffecb3);
+            color: #e65100;
+            text-align: center;
+            margin: 5px auto;
+            font-style: italic;
+            max-width: 90%;
+            font-size: 0.9em;
+        }
+
+        .audio-controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            align-items: center;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+
+        .volume-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        input[type="range"] {
+            width: 120px;
+            height: 6px;
+            border-radius: 3px;
+            background: #ddd;
+            outline: none;
+            transition: background 0.3s;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .speaking-indicator {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            justify-content: center;
+            margin: 15px 0;
+            color: #667eea;
+            font-weight: 600;
+        }
+
+        .speaking-indicator.active {
+            display: flex;
+        }
+
+        .wave {
+            width: 8px;
+            height: 20px;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            margin: 0 2px;
+            animation: wave 1.2s ease-in-out infinite;
+            border-radius: 4px;
+        }
+
+        .wave:nth-child(2) { animation-delay: 0.1s; }
+        .wave:nth-child(3) { animation-delay: 0.2s; }
+        .wave:nth-child(4) { animation-delay: 0.3s; }
+        .wave:nth-child(5) { animation-delay: 0.4s; }
+
+        @keyframes wave {
+            0%, 40%, 100% { transform: scaleY(0.4); }
+            20% { transform: scaleY(1); }
+        }
+
+        .settings-panel {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 20px;
+            margin: 20px 0;
+            border: 2px solid #e9ecef;
+        }
+
+        .settings-panel h3 {
+            color: #495057;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+
+        .setting-group {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 10px 0;
+            padding: 10px;
+            background: white;
+            border-radius: 8px;
+            border: 1px solid #dee2e6;
+        }
+
+        .setting-group label {
+            font-weight: 600;
+            color: #495057;
+        }
+
+        input, select {
+            padding: 8px 12px;
+            border: 1px solid #ced4da;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px 15px;
+                margin: 10px;
+            }
+            
+            .controls {
+                flex-direction: column;
+                align-items: center;
+            }
+            
+            button {
+                width: 200px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎙️ Voice Assistant</h1>
+        
+        <div class="status disconnected" id="status">
+            Disconnected
+        </div>
+        
+        <div class="controls">
+            <button class="btn-primary" id="connect">Connect</button>
+            <button class="btn-danger" id="disconnect" disabled>Disconnect</button>
+            <button class="btn-secondary" id="inject-message">Test Message</button>
+        </div>
+
+        <div class="speaking-indicator" id="speaking-indicator">
+            <span>Assistant is speaking</span>
+            <div class="wave"></div>
+            <div class="wave"></div>
+            <div class="wave"></div>
+            <div class="wave"></div>
+            <div class="wave"></div>
+        </div>
+        
+        <div class="audio-controls">
+            <div class="volume-control">
+                <label for="volume">🔊 Volume:</label>
+                <input type="range" id="volume" min="0" max="1" step="0.1" value="0.8">
+                <span id="volume-value">80%</span>
+            </div>
+        </div>
+        
+        <div class="settings-panel">
+            <h3>⚙️ Audio Settings</h3>
+            <div class="setting-group">
+                <label for="sample-rate">Sample Rate:</label>
+                <select id="sample-rate">
+                    <option value="16000" selected>16000 Hz</option>
+                    <option value="22050">22050 Hz</option>
+                    <option value="44100">44100 Hz</option>
+                </select>
+            </div>
+            <div class="setting-group">
+                <label for="chunk-size">Buffer Size:</label>
+                <select id="chunk-size">
+                    <option value="1024">1024</option>
+                    <option value="2048" selected>2048</option>
+                    <option value="4096">4096</option>
+                </select>
+            </div>
+        </div>
+        
+        <div class="conversation" id="conversation">
+            <div class="message system">Conversation will appear here...</div>
+        </div>
+    </div>
+
+    <script>
+        class VoiceAssistantClient {
+            constructor() {
+                this.ws = null;
+                this.audioContext = null;
+                this.processor = null;
+                this.source = null;
+                this.stream = null;
+                this.bufferF32 = [];
+                this.isConnected = false;
+                this.audioQueue = [];
+                this.currentAudio = null;
+                this.volume = 0.8;
+                
+                // Audio settings
+                this.outputSampleRate = 16000;
+                this.chunkSize = 512;
+                this.bufferSize = 2048;
+                
+                this.initializeElements();
+                this.setupEventListeners();
+            }
+            
+            initializeElements() {
+                this.elements = {
+                    connect: document.getElementById('connect'),
+                    disconnect: document.getElementById('disconnect'),
+                    injectMessage: document.getElementById('inject-message'),
+                    status: document.getElementById('status'),
+                    conversation: document.getElementById('conversation'),
+                    volume: document.getElementById('volume'),
+                    volumeValue: document.getElementById('volume-value'),
+                    speakingIndicator: document.getElementById('speaking-indicator'),
+                    sampleRate: document.getElementById('sample-rate'),
+                    chunkSizeSelect: document.getElementById('chunk-size')
+                };
+            }
+            
+            setupEventListeners() {
+                this.elements.connect.onclick = () => this.connect();
+                this.elements.disconnect.onclick = () => this.disconnect();
+                this.elements.injectMessage.onclick = () => this.injectTestMessage();
+                
+                this.elements.volume.oninput = (e) => {
+                    this.volume = parseFloat(e.target.value);
+                    this.elements.volumeValue.textContent = Math.round(this.volume * 100) + '%';
+                };
+                
+                this.elements.sampleRate.onchange = (e) => {
+                    this.outputSampleRate = parseInt(e.target.value);
+                };
+                
+                this.elements.chunkSizeSelect.onchange = (e) => {
+                    this.bufferSize = parseInt(e.target.value);
+                };
+            }
+            
+            async connect() {
+                try {
+                    this.updateStatus('Connecting...', 'disconnected');
+                    this.elements.connect.disabled = true;
+                    
+                    // Request microphone access
+                    this.stream = await navigator.mediaDevices.getUserMedia({ 
+                        audio: {
+                            sampleRate: 44100,
+                            channelCount: 1,
+                            echoCancellation: true,
+                            noiseSuppression: true,
+                            autoGainControl: true
+                        } 
+                    });
+                    
+                    // Setup audio context
+                    this.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    this.source = this.audioContext.createMediaStreamSource(this.stream);
+                    this.processor = this.audioContext.createScriptProcessor(this.bufferSize, 1, 1);
+                    
+                    this.source.connect(this.processor);
+                    this.processor.connect(this.audioContext.destination);
+                    
+                    // Setup WebSocket
+                    this.ws = new WebSocket('ws://localhost:8888/ws/audio');
+                    this.ws.binaryType = 'arraybuffer';
+                    
+                    this.ws.onopen = () => {
+                        this.isConnected = true;
+                        this.updateStatus('Connected', 'connected');
+                        this.elements.connect.disabled = true;
+                        this.elements.disconnect.disabled = false;
+                        
+                        // Send initial settings
+                        this.sendMessage({
+                            type: 'settings',
+                            settings: {
+                                audio_format: 'pcm16',
+                                sample_rate: this.outputSampleRate,
+                                channels: 1
+                            }
+                        });
+                        
+                        this.addMessage('system', 'Connected to Voice Assistant');
+                    };
+                    
+                    this.ws.onmessage = (event) => {
+                        try {
+                            const data = JSON.parse(event.data);
+                            this.handleServerMessage(data);
+                        } catch (e) {
+                            console.error('Error parsing server message:', e);
+                        }
+                    };
+                    
+                    this.ws.onclose = () => {
+                        this.isConnected = false;
+                        this.updateStatus('Disconnected', 'disconnected');
+                        this.elements.connect.disabled = false;
+                        this.elements.disconnect.disabled = true;
+                        this.addMessage('system', 'Disconnected from server');
+                    };
+                    
+                    this.ws.onerror = (error) => {
+                        console.error('WebSocket error:', error);
+                        this.addMessage('system', 'Connection error occurred');
+                    };
+                    
+                    // Setup audio processing
+                    this.processor.onaudioprocess = (e) => {
+                        if (!this.isConnected) return;
+                        
+                        const inputBuffer = e.inputBuffer.getChannelData(0);
+                        const downsampled = this.downsampleTo16k(inputBuffer, this.audioContext.sampleRate);
+                        this.bufferF32.push(downsampled);
+                        this.drainAndSendAudio();
+                    };
+                    
+                } catch (error) {
+                    console.error('Error connecting:', error);
+                    this.addMessage('system', 'Failed to connect: ' + error.message);
+                    this.elements.connect.disabled = false;
+                }
+            }
+            
+            disconnect() {
+                try {
+                    if (this.processor) this.processor.disconnect();
+                    if (this.source) this.source.disconnect();
+                    if (this.audioContext) this.audioContext.close();
+                    if (this.stream) {
+                        this.stream.getTracks().forEach(track => track.stop());
+                    }
+                    if (this.ws) this.ws.close();
+                    
+                    this.bufferF32 = [];
+                    this.isConnected = false;
+                    
+                } catch (error) {
+                    console.error('Error disconnecting:', error);
+                } finally {
+                    this.updateStatus('Disconnected', 'disconnected');
+                    this.elements.connect.disabled = false;
+                    this.elements.disconnect.disabled = true;
+                }
+            }
+            
+            handleServerMessage(data) {
+                const { type, data: messageData } = data;
+                
+                switch (type) {
+                    case 'welcome':
+                        this.addMessage('system', messageData.message);
+                        break;
+                        
+                    case 'settings_applied':
+                        this.addMessage('system', 'Settings applied successfully');
+                        break;
+                        
+                    case 'conversation_text':
+                        this.addMessage(messageData.speaker, messageData.text);
+                        break;
+                        
+                    case 'user_started_speaking':
+                        this.updateStatus('User speaking...', 'speaking');
+                        break;
+                        
+                    case 'agent_thinking':
+                        this.updateStatus('Agent thinking...', 'speaking');
+                        this.addMessage('system', 'Assistant is generating response...');
+                        break;
+                        
+                    case 'agent_audio_chunk':
+                        this.handleAudioChunk(messageData);
+                        break;
+                        
+                    case 'agent_audio_done':
+                        this.elements.speakingIndicator.classList.remove('active');
+                        this.updateStatus('Connected', 'connected');
+                        this.addMessage('system', 'Audio playback complete');
+                        break;
+                        
+                    case 'agent_errors':
+                        this.addMessage('system', '❌ Error: ' + messageData.error);
+                        console.error('Server error:', messageData);
+                        break;
+                        
+                    case 'agent_warnings':
+                        this.addMessage('system', '⚠️ Warning: ' + messageData.warning);
+                        console.warn('Server warning:', messageData);
+                        break;
+                        
+                    default:
+                        console.log('Unknown message type:', type, messageData);
+                }
+            }
+            
+            handleAudioChunk(data) {
+                try {
+                    // Show speaking indicator
+                    this.elements.speakingIndicator.classList.add('active');
+                    this.updateStatus('Assistant speaking...', 'speaking');
+                    
+                    // Convert hex string back to bytes
+                    const audioBytes = this.hexToBytes(data.audio_data);
+                    
+                    // Create audio blob and play
+                    const blob = new Blob([audioBytes], { type: 'audio/mp3' });
+                    const audioUrl = URL.createObjectURL(blob);
+                    
+                    // Queue audio for sequential playback
+                    this.queueAudio(audioUrl);
+                    
+                } catch (error) {
+                    console.error('Error handling audio chunk:', error);
+                }
+            }
+            
+            queueAudio(audioUrl) {
+                this.audioQueue.push(audioUrl);
+                if (!this.currentAudio) {
+                    this.playNextAudio();
+                }
+            }
+            
+            playNextAudio() {
+                if (this.audioQueue.length === 0) {
+                    this.currentAudio = null;
+                    return;
+                }
+                
+                const audioUrl = this.audioQueue.shift();
+                this.currentAudio = new Audio(audioUrl);
+                this.currentAudio.volume = this.volume;
+                
+                this.currentAudio.onended = () => {
+                    URL.revokeObjectURL(audioUrl);
+                    this.playNextAudio();
+                };
+                
+                this.currentAudio.onerror = (error) => {
+                    console.error('Audio playback error:', error);
+                    URL.revokeObjectURL(audioUrl);
+                    this.playNextAudio();
+                };
+                
+                this.currentAudio.play().catch(error => {
+                    console.error('Failed to play audio:', error);
+                    this.playNextAudio();
+                });
+            }
+            
+            downsampleTo16k(inputF32, inputSampleRate) {
+                if (inputSampleRate === this.outputSampleRate) return inputF32;
+                
+                const ratio = inputSampleRate / this.outputSampleRate;
+                const outputLength = Math.floor(inputF32.length / ratio);
+                const output = new Float32Array(outputLength);
+                
+                for (let i = 0; i < outputLength; i++) {
+                    const pos = i * ratio;
+                    const index = Math.floor(pos);
+                    const fraction = pos - index;
+                    const nextIndex = Math.min(index + 1, inputF32.length - 1);
+                    
+                    output[i] = (1 - fraction) * inputF32[index] + fraction * inputF32[nextIndex];
+                }
+                
+                return output;
+            }
+            
+            drainAndSendAudio() {
+                let totalSamples = 0;
+                this.bufferF32.forEach(buffer => totalSamples += buffer.length);
+                
+                if (totalSamples < this.chunkSize) return;
+                
+                // Merge buffers
+                const merged = new Float32Array(totalSamples);
+                let offset = 0;
+                for (const buffer of this.bufferF32) {
+                    merged.set(buffer, offset);
+                    offset += buffer.length;
+                }
+                this.bufferF32 = [];
+                
+                // Send complete chunks only
+                const usableSamples = merged.length - (merged.length % this.chunkSize);
+                const toSend = merged.subarray(0, usableSamples);
+                const leftover = merged.subarray(usableSamples);
+                
+                if (toSend.length > 0) {
+                    const int16Data = this.floatToInt16(toSend);
+                    if (this.ws && this.ws.readyState === 1) {
+                        this.ws.send(int16Data.buffer);
+                    }
+                }
+                
+                if (leftover.length > 0) {
+                    this.bufferF32.push(leftover);
+                }
+            }
+            
+            floatToInt16(float32Array) {
+                const int16Array = new Int16Array(float32Array.length);
+                for (let i = 0; i < float32Array.length; i++) {
+                    const sample = Math.max(-1, Math.min(1, float32Array[i]));
+                    int16Array[i] = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+                }
+                return int16Array;
+            }
+            
+            hexToBytes(hex) {
+                const bytes = new Uint8Array(hex.length / 2);
+                for (let i = 0; i < hex.length; i += 2) {
+                    bytes[i / 2] = parseInt(hex.substr(i, 2), 16);
+                }
+                return bytes;
+            }
+            
+            sendMessage(message) {
+                if (this.ws && this.ws.readyState === 1) {
+                    this.ws.send(JSON.stringify(message));
+                }
+            }
+            
+            injectTestMessage() {
+                if (!this.isConnected) {
+                    alert('Please connect first!');
+                    return;
+                }
+                
+                const testMessage = "Hello! This is a test message from the client.";
+                this.sendMessage({
+                    type: 'inject_agent_message',
+                    message: testMessage
+                });
+            }
+            
+            addMessage(speaker, text) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${speaker}`;
+                
+                const timestamp = new Date().toLocaleTimeString();
+                const speakerLabel = speaker === 'user' ? 'You' : 
+                                   speaker === 'agent' ? 'Assistant' : 'System';
+                
+                if (speaker === 'system') {
+                    messageDiv.textContent = `[${timestamp}] ${text}`;
+                } else {
+                    messageDiv.innerHTML = `<strong>${speakerLabel}:</strong> ${text}<br><small>${timestamp}</small>`;
+                }
+                
+                this.elements.conversation.appendChild(messageDiv);
+                this.elements.conversation.scrollTop = this.elements.conversation.scrollHeight;
+                
+                // Limit conversation history
+                const messages = this.elements.conversation.children;
+                if (messages.length > 100) {
+                    this.elements.conversation.removeChild(messages[0]);
+                }
+            }
+            
+            updateStatus(text, className) {
+                this.elements.status.textContent = text;
+                this.elements.status.className = `status ${className}`;
+            }
+        }
+        
+        // Initialize client when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            window.voiceClient = new VoiceAssistantClient();
+        });
+    </script>
+    </body>
+    </html>
+    

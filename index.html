@@ -1,0 +1,242 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Streaming VAD+STT Client</title>
+    <style>
+      body { font-family: system-ui, sans-serif; max-width: 700px; margin: 24px auto; }
+      button { padding: 10px 16px; margin-right: 8px; }
+      pre { background: #111; color: #0f0; padding: 12px; min-height: 160px; white-space: pre-wrap; word-wrap: break-word; }
+    </style>
+  </head>
+  <body>
+    <h2>🎙️ Stream mic → server (16k Int16 via WebSocket)</h2>
+    <button id="start">Start</button>
+    <button id="stop" disabled>Stop</button>
+    <pre id="log"></pre>
+
+    <script>
+      const logEl = document.getElementById('log');
+      const btnStart = document.getElementById('start');
+      const btnStop = document.getElementById('stop');
+
+      let ws, audioCtx, processor, source, stream;
+      let bufferF32 = []; // float32 backlog after resample to 16k
+
+      // --- NEW: Audio Playback State ---
+      let playbackGainNode;
+      let audioQueue = [];
+      let isPlaying = false;
+      let nextPlayTime = 0;
+
+      const OUT_SR = 16000;
+      const CHUNK = 512; // server expects 512-sample frames
+
+      function log(msg) {
+        logEl.textContent += msg + "\n";
+        logEl.scrollTop = logEl.scrollHeight; // Auto-scroll
+      }
+
+      function playAudioResponse(audioBase64) {
+                try {
+                    const audio = new Audio(`data:audio/wav;base64,${audioBase64}`);
+                        
+                        // Store current audio for realtime interruptio
+                        audio.onended = () => {
+                            // Update realtime state when audio finishes
+                        
+                        };
+                        
+                        audio.play().catch(error => {
+                            console.error('Failed to play audio:', error);
+                            this.showNotification('Failed to play audio response', 'error');
+                            
+                           
+                        });
+                        
+                    } catch (error) {
+                        console.error('Error playing audio response:', error);
+                        this.showNotification('Error playing audio response', 'error');
+                    }
+                }
+
+      function downsampleTo16k(inputF32, inSampleRate) {
+        if (inSampleRate === OUT_SR) return inputF32;
+        const ratio = inSampleRate / OUT_SR;
+        const outLen = Math.floor(inputF32.length / ratio);
+        const out = new Float32Array(outLen);
+        for (let i = 0; i < outLen; i++) {
+          const pos = i * ratio;
+          const idxL = Math.floor(pos);
+          const idxH = Math.min(idxL + 1, inputF32.length - 1);
+          const t = pos - idxL;
+          out[i] = (1 - t) * inputF32[idxL] + t * inputF32[idxH];
+        }
+        return out;
+      }
+
+      function floatToInt16Bytes(f32) {
+        const out = new Int16Array(f32.length);
+        for (let i = 0; i < f32.length; i++) {
+          let s = Math.max(-1, Math.min(1, f32[i]));
+          out[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        return new Uint8Array(out.buffer);
+      }
+
+      function drainAndSend(ws) {
+        let total = 0;
+        bufferF32.forEach(b => (total += b.length));
+        if (total < CHUNK) return;
+
+        const merged = new Float32Array(total);
+        let off = 0;
+        for (const b of bufferF32) { merged.set(b, off); off += b.length; }
+        bufferF32.length = 0;
+
+        const usable = merged.length - (merged.length % CHUNK);
+        const toSend = merged.subarray(0, usable);
+        const leftover = merged.subarray(usable);
+
+        const bytes = floatToInt16Bytes(toSend);
+        ws.send(bytes);
+
+        if (leftover.length) bufferF32.push(leftover);
+      }
+
+      // --- NEW: Function to stop and clear the audio playback queue ---
+      function stopAndClearAudioQueue() {
+        audioQueue.length = 0; // Clear pending audio chunks
+        isPlaying = false;
+        nextPlayTime = 0;
+
+        // Disconnect the old gain node to stop any playing/scheduled audio
+        if (playbackGainNode) {
+          playbackGainNode.disconnect();
+        }
+        // Create and connect a new gain node for future playback
+        playbackGainNode = audioCtx.createGain();
+        playbackGainNode.connect(audioCtx.destination);
+        log("--- TTS playback interrupted and queue cleared ---");
+      }
+
+      // --- NEW: Function to process and play audio from the queue ---
+      async function processAudioQueue() {
+        if (isPlaying || audioQueue.length === 0) {
+          return;
+        }
+        isPlaying = true;
+
+        if (audioCtx.state === 'suspended') {
+            await audioCtx.resume();
+        }
+
+        const audioChunk = audioQueue.shift(); // Get the next chunk from the queue
+
+        try {
+          const decodedBuffer = await audioCtx.decodeAudioData(audioChunk);
+          const sourceNode = audioCtx.createBufferSource();
+          sourceNode.buffer = decodedBuffer;
+          sourceNode.connect(playbackGainNode);
+
+          // Schedule playback seamlessly
+          const now = audioCtx.currentTime;
+          if (nextPlayTime < now) {
+            nextPlayTime = now;
+          }
+          sourceNode.start(nextPlayTime);
+          nextPlayTime += decodedBuffer.duration; // Schedule next chunk right after this one
+
+          // When this chunk finishes playing, trigger the next one
+          sourceNode.onended = () => {
+            isPlaying = false;
+            processAudioQueue();
+          };
+        } catch (error) {
+          console.error("Error decoding audio data:", error);
+          isPlaying = false;
+          // Try to process the next item even if this one failed
+          setTimeout(processAudioQueue, 0);
+        }
+      }
+
+      btnStart.onclick = async () => {
+        btnStart.disabled = true;
+        btnStop.disabled = false;
+        log("Requesting microphone...");
+
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        // --- NEW: Initialize the playback gain node ---
+        playbackGainNode = audioCtx.createGain();
+        playbackGainNode.connect(audioCtx.destination);
+
+        source = audioCtx.createMediaStreamSource(stream);
+
+        const BUFF_SZ = 2048;
+        processor = audioCtx.createScriptProcessor(BUFF_SZ, 1, 1);
+        source.connect(processor);
+        processor.connect(audioCtx.destination); // Connect to destination to avoid garbage collection
+
+        ws = new WebSocket("ws://localhost:8888/ws/audio");
+        ws.binaryType = "arraybuffer";
+        ws.onopen = () => log("WS connected");
+
+        // --- UPDATED: Handle both text and binary (audio) messages ---
+        ws.onmessage = (e) => {
+          if (typeof e.data === "string") {
+            log("SERVER: " + e.data);
+            // If the server indicates we are speaking, interrupt any TTS playback
+            if (e.data.includes("user speaking")) {
+              stopAndClearAudioQueue();
+            }
+          } else if (e.data instanceof ArrayBuffer) {
+            // Received audio data, add it to the queue and start processing
+            audioQueue.push(e.data);
+            processAudioQueue();
+            this.addMessage('assistant', message.text, 'voice');
+                            this.playAudioResponse(message.audio);
+                            playAudioResponse(e.data)
+                            console.log(`TTS response received in ${this.currentMode} mode`);
+                            
+                           
+          }
+        };
+
+        ws.onclose = () => log("WS closed");
+        ws.onerror = (err) => log("WS Error: " + err);
+
+        processor.onaudioprocess = (e) => {
+          const inBuf = e.inputBuffer.getChannelData(0);
+          const f32_16k = downsampleTo16k(inBuf, audioCtx.sampleRate);
+          bufferF32.push(f32_16k);
+          if (ws && ws.readyState === 1) drainAndSend(ws);
+        };
+
+        log("Streaming...");
+      };
+
+      btnStop.onclick = () => {
+        btnStart.disabled = false;
+        btnStop.disabled = true;
+
+        // --- NEW: Clear audio queue on stop ---
+        if (audioCtx) {
+            stopAndClearAudioQueue();
+        }
+
+        try { processor && processor.disconnect(); } catch {}
+        try { source && source.disconnect(); } catch {}
+        try { if (audioCtx && audioCtx.state !== 'closed') audioCtx.close(); } catch {}
+        try { stream && stream.getTracks().forEach(t => t.stop()); } catch {}
+        try { ws && ws.close(); } catch {}
+
+        bufferF32 = [];
+        audioQueue = [];
+        isPlaying = false;
+        log("Stopped.");
+      };
+    </script>
+  </body>
+</html>
