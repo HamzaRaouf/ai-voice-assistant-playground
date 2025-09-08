@@ -181,8 +181,8 @@ temp/
 tmp/
 
 # Screenshots (optional - comment out if you want to track them)
-screenshots/
-docs/screenshots/
+#screenshots/
+#docs/screenshots/
 
 # Local configuration files
 config.local.json
