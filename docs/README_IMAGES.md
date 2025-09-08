@@ -79,7 +79,7 @@ Replace the placeholder image in README.md:
 ![Voice Assistant Interface](https://via.placeholder.com/800x400/1e293b/60a5fa?text=Voice+Assistant+Interface)
 
 # After
-![Voice Assistant Interface](screenshots/interface-main.png)
+![Voice Assistant Interface](screenshots/01_loading_screen.png)
 ```
 
 Or with full GitHub URL:
