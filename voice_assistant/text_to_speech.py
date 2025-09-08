@@ -30,7 +30,7 @@ logging.getLogger('deepgram').setLevel(logging.WARNING)
 # Import the new local TTS engine
 from .local_tts import get_local_tts_engine, generate_speech_local, generate_speech_stream_local
 
-async def text_to_speech_buffer(model: str, api_key: str, text: str, local_model_path: str = None, cancellation_event=None):
+async def text_to_speech_buffer(model: str, api_key: str, text: str, local_model_path: str = None, cancellation_event=None, speaker_voice: str = 'af_jessica'):
     """Generate TTS using the specified model and return audio buffer with cancellation support"""
     try:
         if cancellation_event and cancellation_event.is_set():
@@ -52,7 +52,7 @@ async def text_to_speech_buffer(model: str, api_key: str, text: str, local_model
             return await _generate_kokoro_tts_V2_buffer(text, cancellation_event)
         elif model == "kokoro_local":
             # NEW: Use local Kokoro TTS directly without HTTP
-            return await _generate_kokoro_tts_local_buffer(text, cancellation_event)
+            return await _generate_kokoro_tts_local_buffer(text,speaker_voice ,cancellation_event)
         elif model == "piper":
             return await _generate_piper_tts_buffer(text, cancellation_event)
         elif model == 'local':
@@ -69,7 +69,8 @@ async def text_to_speech_buffer(model: str, api_key: str, text: str, local_model
         logging.error(f"Failed to generate speech: {e}")
         return None
 
-async def _generate_kokoro_tts_local_buffer(text, cancellation_event=None):
+async def _generate_kokoro_tts_local_buffer(text, speaker_voice, cancellation_event=None):
+    print(f"Generating TTS buffer for {text} with voice {speaker_voice}")
     """
     NEW: Local Kokoro TTS generation that returns audio buffer without saving to file.
     """
@@ -85,7 +86,8 @@ async def _generate_kokoro_tts_local_buffer(text, cancellation_event=None):
             text=text,
             # voice="af_jessica",  # Default voice
             # voice="am_echo",  # Default voice
-            voice="am_liam",  # Default voice
+            # voice="am_liam",  # Default voice
+            voice=speaker_voice,  # Default voice
             speed=0.9,  # Default speed
             lang="en-us",  # Default language
             cancellation_event=cancellation_event

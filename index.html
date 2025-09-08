@@ -32,6 +32,22 @@
       const OUT_SR = 16000;
       const CHUNK = 512; // server expects 512-sample frames
 
+      // --- SERVER CONFIGURATION ---
+      const SERVER_IP = "192.168.18.77"; // IP of the PC where your server/services are running
+      const SERVER_PORT = 8888;
+
+//       voice="af_jessica",  # Default voice
+// voice="am_echo",  # Default voice
+// voice="am_liam",  # Default voice
+// max_history_length
+      // --- SETTINGS CONFIGURATION ---
+      const settings = {
+        "system_prompt": "You are a helpful Assistant called . You are sarcastic, fun, humorious assistant to user, reply them in saarcastic tone but  you will help the users with their requests. Your answers should be concise and short, maximum 3 lines. Please provide a clean response with no special characters like '*', '#', etc. Just give me the plain text",
+        "speaker_voice": "am_liam",
+        "tools_list": [],
+        "max_history_length": 7
+      };
+
       function log(msg) {
         logEl.textContent += msg + "\n";
         logEl.scrollTop = logEl.scrollHeight; // Auto-scroll
@@ -179,29 +195,58 @@
         source.connect(processor);
         processor.connect(audioCtx.destination); // Connect to destination to avoid garbage collection
 
-        ws = new WebSocket("ws://localhost:8888/ws/audio");
+        ws = new WebSocket(`ws://${SERVER_IP}:${SERVER_PORT}/ws/audio`);
         ws.binaryType = "arraybuffer";
-        ws.onopen = () => log("WS connected");
+        ws.onopen = () => {
+            log("WS connected");
+            // Send settings JSON on connection
+            ws.send(JSON.stringify(settings));
+            log("Settings sent to server");
+        };
 
         // --- UPDATED: Handle both text and binary (audio) messages ---
+        // ws.onmessage = (e) => {
+        //   if (typeof e.data === "string") {
+        //     log("SERVER: " + e.data);
+        //     // If the server indicates we are speaking, interrupt any TTS playback
+        //     if (e.data.includes("user speaking")) {
+        //       stopAndClearAudioQueue();
+        //     }
+        //   } else if (e.data instanceof ArrayBuffer) {
+        //     // Received audio data, add it to the queue and start processing
+        //     audioQueue.push(e.data);
+        //     processAudioQueue();
+        //     log("Received audio response from server");
+        //   }
+        // };
+
         ws.onmessage = (e) => {
-          if (typeof e.data === "string") {
-            log("SERVER: " + e.data);
-            // If the server indicates we are speaking, interrupt any TTS playback
-            if (e.data.includes("user speaking")) {
-              stopAndClearAudioQueue();
+            if (typeof e.data === "string") {
+                // Try to parse the string as JSON
+                try {
+                    const message = JSON.parse(e.data);
+
+                    // Check if it's our new message type
+                    if (message.type === "ConversationText") {
+                        log(`[${message.role}]: ${message.content}`); // Example: logs "[user]: Hello world"
+                        // Here you can update your UI with the conversation text
+                    } else {
+                        // Handle other potential JSON messages if you add more
+                        log("SERVER (JSON): " + e.data);
+                    }
+                } catch (error) {
+                    // If it's not valid JSON, it's one of the old-style messages
+                    log("SERVER (TEXT): " + e.data);
+                    if (e.data.includes("user speaking")) {
+                        stopAndClearAudioQueue();
+                    }
+                }
+            } else if (e.data instanceof ArrayBuffer) {
+                // This part for handling audio remains the same
+                audioQueue.push(e.data);
+                processAudioQueue();
+                log("Received audio response from server");
             }
-          } else if (e.data instanceof ArrayBuffer) {
-            // Received audio data, add it to the queue and start processing
-            audioQueue.push(e.data);
-            processAudioQueue();
-            this.addMessage('assistant', message.text, 'voice');
-                            this.playAudioResponse(message.audio);
-                            playAudioResponse(e.data)
-                            console.log(`TTS response received in ${this.currentMode} mode`);
-                            
-                           
-          }
         };
 
         ws.onclose = () => log("WS closed");

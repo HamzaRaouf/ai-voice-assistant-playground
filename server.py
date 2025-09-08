@@ -10,6 +10,7 @@ import uvicorn
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from pydub import AudioSegment
+import json
 
 from silero_vad import load_silero_vad
 
@@ -63,13 +64,23 @@ def float32_to_mp3_buffer(audio_f32: np.ndarray, sr: int = SAMPLE_RATE) -> io.By
     buf.seek(0)
     return buf
 
+def create_conversation_text_message(role: str, content: str) -> str:
+    """Creates a JSON string for the ConversationText message type."""
+    message = {
+        "type": "ConversationText",
+        "role": role,
+        "content": content
+    }
+    return json.dumps(message)
+
 # --- Worker Tasks ---
 
 async def llm_worker(
     llm_queue: asyncio.Queue,
     tts_queue: asyncio.Queue,
     ws: WebSocket,
-    chat_history: list # <-- Pass the history list to the worker
+    chat_history: list, # <-- Pass the history list to the worker
+    connection_settings: dict
 ):
     """
     Asynchronously gets transcribed text, generates a response from the LLM,
@@ -103,8 +114,15 @@ async def llm_worker(
                 logging.info(f"LLM output: {response}")
                 # 4. Append the assistant's response to maintain context for the next turn
                 chat_history.append({"role": "assistant", "content": response})
-               
-                await ws.send_text(f"llm_response: {response}")
+
+                # 5. Manage chat history length (keep system prompt + max_history_length - 1 recent messages)
+                max_length = connection_settings.get('max_history_length', 7)
+                if len(chat_history) > max_length:
+                    # Keep system prompt (first message) and the most recent messages
+                    chat_history[:] = [chat_history[0]] + chat_history[-(max_length-1):]
+
+                # await ws.send_text(f"llm_response: {response}")
+                await ws.send_text(create_conversation_text_message(role="assistant", content=response))
                 await tts_queue.put(response)
 
         except asyncio.CancelledError:
@@ -141,7 +159,7 @@ async def llm_worker(
 #             logging.error(f"TTS worker error: {e}", exc_info=True)
 #             break
 
-async def tts_worker(tts_queue: asyncio.Queue, stop_event: asyncio.Event, ws: WebSocket):
+async def tts_worker(tts_queue: asyncio.Queue, stop_event: asyncio.Event, ws: WebSocket, connection_settings: dict):
     """
     Asynchronously gets text from the LLM worker, generates speech,
     and sends the audio data back to the client via WebSocket.
@@ -170,7 +188,8 @@ async def tts_worker(tts_queue: asyncio.Queue, stop_event: asyncio.Event, ws: We
                 api_key,
                 text,
                 Config.LOCAL_MODEL_PATH,
-                None
+                None,
+                connection_settings.get('speaker_voice', 'af_jessica')
             )
             
             # 3. Send the resulting audio bytes to the client
@@ -192,15 +211,43 @@ async def audio_ws(ws: WebSocket):
     await ws.accept()
     logging.info("Client connected")
 
+    # --- Wait for initial settings ---
+    try:
+        settings_data = await ws.receive_text()
+        settings = eval(settings_data)  # Parse the settings JSON-like string
+        logging.info(f"Received settings: {settings}")
+
+        # Extract settings with defaults
+        system_prompt = settings.get('system_prompt') or 'You are a helpful assistant answer the user\'s question with politically correct answers, you answer should be concise and short, maximum 3 lines. Please provide a clean response with no special characters like \'*\', \'#\', etc. Just give me the plain text and answer in the same language as the user\'s question'
+        speaker_voice = settings.get('speaker_voice') or 'af_jessica'
+        tools_list = settings.get('tools_list') or []
+        max_history_length = settings.get('max_history_length') or 7  # Default to 7
+    except Exception as e:
+        logging.error(f"Failed to receive settings: {e}")
+        # Use defaults if settings not received
+        system_prompt = 'You are a helpful assistant.'
+        speaker_voice = 'default'
+        tools_list = []
+        max_history_length = 7
+
     # --- Create per-connection state ---
     llm_queue = asyncio.Queue()
     tts_queue = asyncio.Queue()
     stop_event = asyncio.Event()
-    chat_history = []  # <-- Create a chat history for this specific connection
+
+    # Initialize chat history with system prompt
+    chat_history = [{"role": "system", "content": system_prompt}]
+
+    # Store settings for use in workers
+    connection_settings = {
+        'speaker_voice': speaker_voice,
+        'tools_list': tools_list,
+        'max_history_length': max_history_length
+    }
 
     # Create and start the worker tasks for this specific client
-    llm_task = asyncio.create_task(llm_worker(llm_queue, tts_queue, ws, chat_history))
-    tts_task = asyncio.create_task(tts_worker(tts_queue, stop_event, ws))
+    llm_task = asyncio.create_task(llm_worker(llm_queue, tts_queue, ws, chat_history, connection_settings))
+    tts_task = asyncio.create_task(tts_worker(tts_queue, stop_event, ws, connection_settings))
 
     # VAD state variables
     vad_buffer = deque(maxlen=8)
@@ -268,7 +315,8 @@ async def audio_ws(ws: WebSocket):
                                 )
 
                                 if text and text.strip():
-                                    await ws.send_text(f"transcript: {text}")
+                                    await ws.send_text(create_conversation_text_message(role="user", content=text))
+                                    # await ws.send_text(f"transcript: {text}")
                                     stop_event.clear()
                                     await llm_queue.put(text)
    
