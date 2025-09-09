@@ -2,7 +2,7 @@
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>Streaming VAD+STT Client</title>
+    <title>Streaming VAD+STT Client with Tools</title>
     <style>
       body { font-family: system-ui, sans-serif; max-width: 700px; margin: 24px auto; }
       button { padding: 10px 16px; margin-right: 8px; }
@@ -23,7 +23,6 @@
       let ws, audioCtx, processor, source, stream;
       let bufferF32 = []; // float32 backlog after resample to 16k
 
-      // --- NEW: Audio Playback State ---
       let playbackGainNode;
       let audioQueue = [];
       let isPlaying = false;
@@ -32,19 +31,121 @@
       const OUT_SR = 16000;
       const CHUNK = 512; // server expects 512-sample frames
 
-      // --- SERVER CONFIGURATION ---
-      const SERVER_IP = "192.168.18.77"; // IP of the PC where your server/services are running
+      const SERVER_IP = "192.168.18.77"; 
       const SERVER_PORT = 8888;
 
-//       voice="af_jessica",  # Default voice
-// voice="am_echo",  # Default voice
-// voice="am_liam",  # Default voice
-// max_history_length
-      // --- SETTINGS CONFIGURATION ---
+      // ---------------------------
+      // TOOL DEFINITIONS (ADVERTISED TO SERVER)
+      // ---------------------------
+      const tools_list = [
+        {
+          "type": "function",
+          "function": {
+            "name": "calculate_sum",
+            "description": "Adds two numbers and returns the result",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": { "type": "number" },
+                "b": { "type": "number" }
+              },
+              "required": ["a", "b"]
+            }
+          }
+        },
+        {
+          "type": "function",
+          "function": {
+            "name": "multiply",
+            "description": "Multiplies two numbers and returns the product",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": { "type": "number" },
+                "b": { "type": "number" }
+              },
+              "required": ["a", "b"]
+            }
+          }
+        },
+        {
+          "type": "function",
+          "function": {
+            "name": "subtract",
+            "description": "Subtracts b from a and returns the difference",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": { "type": "number" },
+                "b": { "type": "number" }
+              },
+              "required": ["a", "b"]
+            }
+          }
+        },
+        {
+          "type": "function",
+          "function": {
+            "name": "divide",
+            "description": "Divides a by b and returns the quotient",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "a": { "type": "number" },
+                "b": { "type": "number", "description": "Non-zero divisor" }
+              },
+              "required": ["a", "b"]
+            }
+          }
+        }
+      ];
+
+      // ---------------------------
+      // LOCAL TOOL IMPLEMENTATIONS
+      // ---------------------------
+      function ensureNumbers(a, b) {
+        const A = Number(a);
+        const B = Number(b);
+        if (Number.isNaN(A) || Number.isNaN(B)) {
+          throw new Error("Both 'a' and 'b' must be numbers.");
+        }
+        return [A, B];
+      }
+
+      const clientTools = {
+        calculate_sum: (args) => {
+          console.log("[TOOL INVOKE] calculate_sum", args);
+          log(`[TOOL] calculate_sum(a=${args.a}, b=${args.b})`);
+          const [a, b] = ensureNumbers(args.a, args.b);
+          return { result: a + b, op: "sum" };
+        },
+        multiply: (args) => {
+          console.log("[TOOL INVOKE] multiply", args);
+          log(`[TOOL] multiply(a=${args.a}, b=${args.b})`);
+          const [a, b] = ensureNumbers(args.a, args.b);
+          return { result: a * b, op: "multiply" };
+        },
+        subtract: (args) => {
+          console.log("[TOOL INVOKE] subtract", args);
+          log(`[TOOL] subtract(a=${args.a}, b=${args.b})`);
+          const [a, b] = ensureNumbers(args.a, args.b);
+          return { result: a - b, op: "subtract" };
+        },
+        divide: (args) => {
+          console.log("[TOOL INVOKE] divide", args);
+          log(`[TOOL] divide(a=${args.a}, b=${args.b})`);
+          const [a, b] = ensureNumbers(args.a, args.b);
+          if (b === 0) {
+            return { error: "Division by zero", op: "divide" };
+          }
+          return { result: a / b, op: "divide" };
+        }
+      };
+
       const settings = {
-        "system_prompt": "You are a helpful Assistant called . You are sarcastic, fun, humorious assistant to user, reply them in saarcastic tone but  you will help the users with their requests. Your answers should be concise and short, maximum 3 lines. Please provide a clean response with no special characters like '*', '#', etc. Just give me the plain text",
-        "speaker_voice": "am_liam",
-        "tools_list": [],
+        "system_prompt": "You are an AI assistant. You have access to the provided tools. Always use a tool if it matches the user request instead of answering directly.",
+        "speaker_voice": "",
+        "tools_list": tools_list,
         "max_history_length": 7
       };
 
@@ -52,29 +153,6 @@
         logEl.textContent += msg + "\n";
         logEl.scrollTop = logEl.scrollHeight; // Auto-scroll
       }
-
-      function playAudioResponse(audioBase64) {
-                try {
-                    const audio = new Audio(`data:audio/wav;base64,${audioBase64}`);
-                        
-                        // Store current audio for realtime interruptio
-                        audio.onended = () => {
-                            // Update realtime state when audio finishes
-                        
-                        };
-                        
-                        audio.play().catch(error => {
-                            console.error('Failed to play audio:', error);
-                            this.showNotification('Failed to play audio response', 'error');
-                            
-                           
-                        });
-                        
-                    } catch (error) {
-                        console.error('Error playing audio response:', error);
-                        this.showNotification('Error playing audio response', 'error');
-                    }
-                }
 
       function downsampleTo16k(inputF32, inSampleRate) {
         if (inSampleRate === OUT_SR) return inputF32;
@@ -119,24 +197,20 @@
 
         if (leftover.length) bufferF32.push(leftover);
       }
-
-      // --- NEW: Function to stop and clear the audio playback queue ---
+      
       function stopAndClearAudioQueue() {
-        audioQueue.length = 0; // Clear pending audio chunks
+        audioQueue.length = 0; 
         isPlaying = false;
         nextPlayTime = 0;
 
-        // Disconnect the old gain node to stop any playing/scheduled audio
         if (playbackGainNode) {
           playbackGainNode.disconnect();
         }
-        // Create and connect a new gain node for future playback
         playbackGainNode = audioCtx.createGain();
         playbackGainNode.connect(audioCtx.destination);
         log("--- TTS playback interrupted and queue cleared ---");
       }
 
-      // --- NEW: Function to process and play audio from the queue ---
       async function processAudioQueue() {
         if (isPlaying || audioQueue.length === 0) {
           return;
@@ -147,7 +221,7 @@
             await audioCtx.resume();
         }
 
-        const audioChunk = audioQueue.shift(); // Get the next chunk from the queue
+        const audioChunk = audioQueue.shift(); 
 
         try {
           const decodedBuffer = await audioCtx.decodeAudioData(audioChunk);
@@ -155,15 +229,13 @@
           sourceNode.buffer = decodedBuffer;
           sourceNode.connect(playbackGainNode);
 
-          // Schedule playback seamlessly
           const now = audioCtx.currentTime;
           if (nextPlayTime < now) {
             nextPlayTime = now;
           }
           sourceNode.start(nextPlayTime);
-          nextPlayTime += decodedBuffer.duration; // Schedule next chunk right after this one
+          nextPlayTime += decodedBuffer.duration; 
 
-          // When this chunk finishes playing, trigger the next one
           sourceNode.onended = () => {
             isPlaying = false;
             processAudioQueue();
@@ -171,7 +243,6 @@
         } catch (error) {
           console.error("Error decoding audio data:", error);
           isPlaying = false;
-          // Try to process the next item even if this one failed
           setTimeout(processAudioQueue, 0);
         }
       }
@@ -183,8 +254,7 @@
 
         stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-
-        // --- NEW: Initialize the playback gain node ---
+        
         playbackGainNode = audioCtx.createGain();
         playbackGainNode.connect(audioCtx.destination);
 
@@ -193,64 +263,81 @@
         const BUFF_SZ = 2048;
         processor = audioCtx.createScriptProcessor(BUFF_SZ, 1, 1);
         source.connect(processor);
-        processor.connect(audioCtx.destination); // Connect to destination to avoid garbage collection
+        processor.connect(audioCtx.destination); 
 
         ws = new WebSocket(`ws://${SERVER_IP}:${SERVER_PORT}/ws/audio`);
         ws.binaryType = "arraybuffer";
         ws.onopen = () => {
             log("WS connected");
-            // Send settings JSON on connection
             ws.send(JSON.stringify(settings));
             log("Settings sent to server");
         };
 
-        // --- UPDATED: Handle both text and binary (audio) messages ---
-        // ws.onmessage = (e) => {
-        //   if (typeof e.data === "string") {
-        //     log("SERVER: " + e.data);
-        //     // If the server indicates we are speaking, interrupt any TTS playback
-        //     if (e.data.includes("user speaking")) {
-        //       stopAndClearAudioQueue();
-        //     }
-        //   } else if (e.data instanceof ArrayBuffer) {
-        //     // Received audio data, add it to the queue and start processing
-        //     audioQueue.push(e.data);
-        //     processAudioQueue();
-        //     log("Received audio response from server");
-        //   }
-        // };
-
+        // Handle text, audio, and function call messages  
         ws.onmessage = (e) => {
-            if (typeof e.data === "string") {
-                // Try to parse the string as JSON
-                try {
-                    const message = JSON.parse(e.data);
+          if (typeof e.data === "string") {
+            try {
+              const message = JSON.parse(e.data);
 
-                    // Check if it's our new message type
-                    if (message.type === "ConversationText") {
-                        log(`[${message.role}]: ${message.content}`); // Example: logs "[user]: Hello world"
-                        // Here you can update your UI with the conversation text
-                    } else {
-                        // Handle other potential JSON messages if you add more
-                        log("SERVER (JSON): " + e.data);
+              if (message.type === "ConversationText") {
+                log(`[${message.role}]: ${message.content}`);
+              } else if (message.type === "FunctionCallRequest") {
+                log(`[SERVER]: Function Call Request received.`);
+                console.log("[FunctionCallRequest]", message);
+
+                const responses = message.functions.map(funcCall => {
+                  log(` -> Calling function: ${funcCall.name} (id=${funcCall.id})`);
+                  console.log(`[TOOL INVOKE] ${funcCall.name}`, funcCall.arguments);
+
+                  const toolFunction = clientTools[funcCall.name];
+                  let result;
+
+                  if (toolFunction) {
+                    try {
+                      const args = JSON.parse(funcCall.arguments || '{}');
+                      result = toolFunction(args);
+                    } catch (error) {
+                      console.error(`Error executing function ${funcCall.name}:`, error);
+                      result = { error: "Failed to execute function." };
                     }
-                } catch (error) {
-                    // If it's not valid JSON, it's one of the old-style messages
-                    log("SERVER (TEXT): " + e.data);
-                    if (e.data.includes("user speaking")) {
-                        stopAndClearAudioQueue();
-                    }
-                }
-            } else if (e.data instanceof ArrayBuffer) {
-                // This part for handling audio remains the same
-                audioQueue.push(e.data);
-                processAudioQueue();
-                log("Received audio response from server");
+                  } else {
+                    result = { error: `Function '${funcCall.name}' is not defined on the client.` };
+                  }
+
+                  return {
+                    "type": "FunctionCallResponse",
+                    "id": funcCall.id,
+                    "name": funcCall.name,
+                    "result": JSON.stringify(result)
+                  };
+                });
+
+                responses.forEach(response => {
+                  log(` <- Sending response for ${response.name}`);
+                  ws.send(JSON.stringify(response));
+                });
+
+              } else {
+                log("SERVER (JSON): " + e.data);
+              }
+            } catch (error) {
+              log("SERVER (TEXT): " + e.data);
+              if (e.data.includes("user speaking")) {
+                stopAndClearAudioQueue();
+              }
             }
+          } else if (e.data instanceof ArrayBuffer) {
+            audioQueue.push(e.data);
+            processAudioQueue();
+            log("Received audio response from server");
+          }
         };
 
         ws.onclose = () => log("WS closed");
-        ws.onerror = (err) => log("WS Error: " + err);
+        ws.onerror = (err) => {
+          console.error("WS Error:", err);
+          log("WS Error: See console for details.");
+        };
 
         processor.onaudioprocess = (e) => {
           const inBuf = e.inputBuffer.getChannelData(0);
@@ -266,9 +353,8 @@
         btnStart.disabled = false;
         btnStop.disabled = true;
 
-        // --- NEW: Clear audio queue on stop ---
         if (audioCtx) {
-            stopAndClearAudioQueue();
+          stopAndClearAudioQueue();
         }
 
         try { processor && processor.disconnect(); } catch {}

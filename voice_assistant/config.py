@@ -70,7 +70,7 @@ class Config:
 
     # Ollama OpenAI SDK Configuration
     OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
-    OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.7"))
+    OLLAMA_TEMPERATURE = float(os.getenv("OLLAMA_TEMPERATURE", "0.5"))
 
     # API keys and paths
     OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
