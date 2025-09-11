@@ -24,14 +24,15 @@ from voice_assistant.text_to_speech import text_to_speech_buffer
 
 # MODIFIED: Import both key functions
 from voice_assistant.api_key_manager import get_transcription_api_key, get_response_api_key,get_tts_api_key
-
 logging.basicConfig(level=logging.INFO)
 
 # --- Constants ---
 SAMPLE_RATE = 16000
 CHUNK_SIZE = 512
-VAD_THRESHOLD = 0.6
-CONSECUTIVE_SPEECH = 3
+# VAD_THRESHOLD = 0.6
+VAD_THRESHOLD = 0.8
+# CONSECUTIVE_SPEECH = 3
+CONSECUTIVE_SPEECH = 5 
 SILENCE_TAIL_FRAMES = 10  
 PRE_BUFFER_SECONDS = 1.5
 PRE_BUFFER_SIZE = int(PRE_BUFFER_SECONDS * SAMPLE_RATE)
@@ -213,66 +214,6 @@ async def handle_audio_chunk(chunk_bytes: bytes, ws: WebSocket, llm_queue: async
 
 # --- Worker Tasks ---
 
-# async def llm_worker(
-#     llm_queue: asyncio.Queue,
-#     tts_queue: asyncio.Queue,
-#     ws: WebSocket,
-#     chat_history: list, #  Pass the history list to the worker
-#     connection_settings: dict
-# ):
-#     """
-#     Asynchronously gets transcribed text, generates a response from the LLM,
-#     sends the text response back to the client, and queues the text for TTS.
-#     """
-#     logging.info("LLM worker started")
-#     while True:
-#         try:
-#             text = await llm_queue.get()
-#             if text is None:
-#                 break
-
-#             logging.info(f"LLM input: {text}")
-
-#             # 1. Append the user's message to the chat history
-#             chat_history.append({"role": "user", "content": text})
-
-#             # 2. Get the necessary API key
-#             response_api_key = get_response_api_key()
-#             tools = connection_settings.get('tools_list', [])
-
-#             # 3. Call generate_response with all required arguments
-#             response = await asyncio.to_thread(
-#                 generate_response,
-#                 Config.RESPONSE_MODEL,
-#                 response_api_key,
-#                 chat_history,
-#                 Config.LOCAL_MODEL_PATH,
-#                 tools=tools
-#             )
-
-#             if response:
-#                 logging.info(f"LLM output: {response}")
-#                 # 4. Append the assistant's response to maintain context for the next turn
-#                 chat_history.append({"role": "assistant", "content": response})
-
-#                 # 5. Manage chat history length (keep system prompt + max_history_length - 1 recent messages)
-#                 max_length = connection_settings.get('max_history_length', 7)
-#                 if len(chat_history) > max_length:
-#                     # Keep system prompt (first message) and the most recent messages
-#                     chat_history[:] = [chat_history[0]] + chat_history[-(max_length-1):]
-
-#                 # await ws.send_text(f"llm_response: {response}")
-#                 await ws.send_text(create_conversation_text_message(role="assistant", content=response))
-#                 await tts_queue.put(response)
-
-#         except asyncio.CancelledError:
-#             logging.info("LLM worker cancelled.")
-#             break
-#         except Exception as e:
-#             logging.error(f"LLM worker error: {e}", exc_info=True) # exc_info provides a full traceback
-#             break
-
-# In your server.py file
 
 async def llm_worker(
     llm_queue: asyncio.Queue,
