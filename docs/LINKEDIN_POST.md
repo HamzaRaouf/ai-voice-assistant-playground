@@ -1,33 +1,45 @@
-🎙️ I built an AI Voice Assistant that runs on your own computer, and I'm making it public.
+🎙️ What if you could talk to an AI that runs on your own computer?
 
-AI Voice Assistant Playground lets you talk to an AI model, hear it reply, and experiment with how voice AI works.
+I built AI Voice Assistant Playground, an open-source project where you can type or speak to an AI, hear it answer, and turn your own text into audio.
 
-✨ What it can do
-• Live Call: hands-free conversation that you can interrupt
-• Voice Message, Type & Listen and Text Chat
-• Speech to Text
-• Create Audio File: choose a voice, generate speech and download it
+✨ What you can do with it
+💬 Text Chat: type and read the reply as it is written
+🔊 Type & Listen: type a question and hear the answer
+🎤 Voice Message: record your question and get a spoken reply
+📞 Live Call: talk hands-free, and interrupt whenever you like
+📝 Speech to Text: turn your voice into written words
+🎧 Create Audio File: preview voices, generate speech from your text and download it
+
+💡 How it can help
+• Practise spoken English or prepare for an interview
+• Create voiceovers for videos, lessons and presentations
+• Turn spoken ideas into text
+• Learn how a voice AI works, step by step
+• Use it as a starting point for your own assistant
+
+🔒 With the default setup, the AI models run on your machine. No API keys and no per-request fees. You need internet for the first model downloads and for the page styling.
 
 🧰 Built with open tools
-• Ollama to run the language model locally
-• NVIDIA Nemotron open-weight model (you can swap in another)
+• Ollama with an NVIDIA Nemotron open-weight model
 • faster-whisper for speech recognition
-• Silero VAD to detect when you speak
-• Pocket TTS by Kyutai for natural voices (Kokoro optional)
-• Python, WebSockets, HTML, JavaScript and Tailwind CSS
+• Silero VAD to detect when you are speaking
+• Pocket TTS by Kyutai for the voices
+• Python, WebSockets, JavaScript and Tailwind CSS
 
-🔒 Why it matters
-With the default setup, your voice and chats are processed on your machine. There are no API keys and no per-request fees. You need internet for the first model downloads and for the page styling.
+🤝 Contributors are welcome!
+You don't need to be an AI expert. You can help with:
+• More languages and voices
+• Faster replies
+• Longer conversation memory
+• Testing on Windows and other machines
+• UI design, documentation and bug reports
 
-🙌 Who can benefit
-• Students and developers learning how voice AI works
-• Creators who need quick voiceovers
-• Anyone building a language practice, interview practice or support assistant
+Fork it, try it, open an issue or send a pull request. Every contribution counts. 🚀
 
-🤝 Contributors welcome
-Ideas to work on: more languages, longer conversation memory, faster replies, tool calling in the web app, and Windows testing.
+👉 GitHub: [Paste your repository URL here]
 
-👉 Code and setup guide: https://github.com/HamzaRaouf/ai-voice-assistant-playground
-⭐ Try it, share feedback, or open a pull request.
+⭐ If you find it useful, please give it a star and share it with someone who would enjoy it.
 
-#OpenSource #AI #VoiceAI #Python #Ollama #SpeechRecognition #TextToSpeech #BuildInPublic
+What would you build with your own voice assistant? Tell me in the comments. 👇
+
+#OpenSource #AI #VoiceAI #Python #Ollama #SpeechToText #TextToSpeech #BuildInPublic #Developers

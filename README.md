@@ -2,6 +2,17 @@
 
 A voice assistant that runs on your own computer. Talk to a local AI model, hear it answer, transcribe speech, and turn text into downloadable audio.
 
+## Screenshots
+
+### Text Chat
+![Text Chat](screenshots/text_chat.png)
+
+### Create Audio File: write your text and choose a voice
+![Create Audio File: choose a voice](screenshots/create_audio_voices.png)
+
+### Create Audio File: listen, download and see recent audio
+![Create Audio File: result and recent audio](screenshots/create_audio_result.png)
+
 ## Features
 
 | Mode | What it does |
