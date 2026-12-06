@@ -7,7 +7,7 @@ import asyncio
 from colorama import Fore, init
 from voice_assistant.audio import record_audio, play_audio, record_audio_to_memory, play_audio_from_buffer, play_audio_from_buffer_interruptible
 from voice_assistant.transcription import transcribe_audio, transcribe_audio_from_buffer
-from voice_assistant.response_generation import generate_response
+from voice_assistant.response_generation import extract_response_text, generate_response
 from voice_assistant.text_to_speech import text_to_speech, text_to_speech_buffer
 from voice_assistant.utils import delete_file
 from voice_assistant.config import Config
@@ -44,8 +44,8 @@ async def generate_tts_async(model, api_key, text, output_file, local_model_path
     """Helper function to handle async TTS generation"""
     try:
         # For local models, we now use direct processing
-        if model == "kokoro_local":
-            # Local Kokoro is async
+        if model in ("kokoro_local", "pocket_tts_local"):
+            # Local Kokoro and Pocket TTS use async wrappers.
             result = await text_to_speech(model, api_key, text, output_file, local_model_path, cancellation_event)
         elif model == "kokoro_V2":
             # kokoro_V2 is async (HTTP-based, deprecated)
@@ -537,8 +537,14 @@ def process_managed_llm_response(model, api_key, chat_history, local_model_path=
         
         def llm_wrapper():
             with ThreadContext("LLM_Execution", "llm_inference"):
-                return generate_response(model, api_key, chat_history, local_model_path, 
-                                       cancellation_event=cancellation_event)
+                response = generate_response(
+                    model,
+                    api_key,
+                    chat_history,
+                    local_model_path,
+                    cancellation_event=cancellation_event
+                )
+                return extract_response_text(response)
         
         # Create process with the cancellation event
         process_id = process_manager.generate_process_id(ProcessType.LLM_INFERENCE)
@@ -606,10 +612,11 @@ def process_managed_tts_generation(model, api_key, text, output_file, local_mode
 
 # Main function for speech-to-text, response generation, and text-to-speech
 async def listen_and_process_speech():
-    chat_history = [{"role": "system", "content": """ You are a helpful Assistant called Olivia. 
+    chat_history = [{"role": "system", "content": """ You are a helpful Assistant. 
+         You do not have a name yet. If the user asks your name, say: Currently I do not have a name, but you can give me any name you like. If the user gives you a name, accept it and use it for the rest of the conversation.
          You are friendly and fun and you will help the users with their requests.
-         Your answers are should be concise and short, maximum 3 lines.Please provide a clean response with no special characters like '*', '#', etc.
-Just give me the plain text"""}]
+         Keep answers short, maximum 3 lines, unless the user asks for more detail or a specific length.
+         Your answer is read aloud by a text to speech voice, so always write complete sentences with correct punctuation: end every sentence with a full stop, question mark or exclamation mark, and use commas for natural pauses. Do not use markdown or symbols such as * or #, and do not use emojis."""}]
     
     global calibrated
     calibration_count = 0
@@ -764,7 +771,13 @@ Just give me the plain text"""}]
             # Generate a response using direct method (bypassing process manager for now)
             logging.info(f"{Fore.CYAN}Generating response using {Config.RESPONSE_MODEL}...{Fore.RESET}")
             try:
-                response_text = generate_response(Config.RESPONSE_MODEL, response_api_key, chat_history, Config.LOCAL_MODEL_PATH)
+                response = generate_response(
+                    Config.RESPONSE_MODEL,
+                    response_api_key,
+                    chat_history,
+                    Config.LOCAL_MODEL_PATH
+                )
+                response_text = extract_response_text(response)
                 logging.info(f"{Fore.GREEN}LLM generation completed{Fore.RESET}")
             except Exception as e:
                 logging.error(f"{Fore.RED}LLM generation failed: {e}{Fore.RESET}")

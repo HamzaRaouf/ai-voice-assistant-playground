@@ -19,6 +19,13 @@ logging.getLogger('requests').setLevel(logging.WARNING)
 logging.getLogger('openai').setLevel(logging.WARNING)
 logging.getLogger('openai._base_client').setLevel(logging.WARNING)
 
+def extract_response_text(response: str | ChatCompletionMessage | None) -> str | None:
+    if response is None or isinstance(response, str):
+        return response
+    if isinstance(response, ChatCompletionMessage):
+        return response.content
+    raise TypeError(f"Unsupported response type: {type(response).__name__}")
+
 
 # def generate_response(model:str, api_key:str, chat_history:list, local_model_path:str=None, cancellation_event=None):
 #     """
@@ -64,7 +71,7 @@ def generate_response(model:str, api_key:str, chat_history:list, local_model_pat
     cancellation_event (threading.Event): Event to check for cancellation
 
     Returns:
-    str: The generated response text.
+    str or ChatCompletionMessage: The generated response, including tool calls when supported.
     """
     print("Model is : ",model)
     try:
@@ -243,14 +250,15 @@ def _generate_ollama_response(chat_history, cancellation_event=None, tools_list:
         print("tools list are ---------------------------->: ", tools_list)    
         print("chat_history are ---------------------------->: ",chat_history)
 
-        # --- We will primarily use the non-streaming path for robust tool support ---
-        # response = client.chat.completions.create(**request_params)
-        response = client.chat.completions.create(
-            model=Config.OLLAMA_LLM,
-            messages=chat_history,
-            tools=tools_list, 
-            tool_choice="auto",
-            temperature=Config.OLLAMA_TEMPERATURE,)
+        request_params = {
+            "model": Config.OLLAMA_LLM,
+            "messages": chat_history,
+            "temperature": Config.OLLAMA_TEMPERATURE,
+        }
+        if tools_list:
+            request_params["tools"] = tools_list
+            request_params["tool_choice"] = "auto"
+        response = client.chat.completions.create(**request_params)
 
         print("---------------------------------- response ---------------------------->: ")
         print(response)
@@ -261,8 +269,6 @@ def _generate_ollama_response(chat_history, cancellation_event=None, tools_list:
             logging.info("Ollama response generation cancelled after API call")
             return None
         
-        # --- ✅ MODIFIED RETURN ---
-        # Return the entire message object, not just the content string
         message = response.choices[0].message
         if message.tool_calls:
             logging.info(f"Ollama returned a tool call request: {message.tool_calls}")
@@ -277,6 +283,43 @@ def _generate_ollama_response(chat_history, cancellation_event=None, tools_list:
         logging.error(f"Ollama request failed: {e}", exc_info=True)
         # Return a message object for consistency, even on error
         return ChatCompletionMessage(role="assistant", content="Sorry, I encountered an error.")
+
+def stream_response(chat_history, cancellation_event=None):
+    """
+    Yield the reply piece by piece as ("thinking", text) or ("text", text).
+
+    Ollama replies are streamed. Other providers return the whole reply as one piece.
+    Errors are raised to the caller.
+    """
+    if Config.RESPONSE_MODEL != 'ollama':
+        api_key = Config.OPENAI_API_KEY if Config.RESPONSE_MODEL == 'openai' else Config.GROQ_API_KEY
+        text = extract_response_text(generate_response(
+            Config.RESPONSE_MODEL, api_key, chat_history, Config.LOCAL_MODEL_PATH, cancellation_event))
+        if text:
+            yield "text", text
+        return
+
+    client = OpenAI(base_url=Config.OLLAMA_BASE_URL, api_key='ollama')
+    stream = client.chat.completions.create(
+        model=Config.OLLAMA_LLM,
+        messages=chat_history,
+        temperature=Config.OLLAMA_TEMPERATURE,
+        stream=True,
+    )
+    try:
+        for chunk in stream:
+            if cancellation_event and cancellation_event.is_set():
+                return
+            if not chunk.choices:
+                continue
+            delta = chunk.choices[0].delta
+            thinking = getattr(delta, "reasoning", None)
+            if thinking:
+                yield "thinking", thinking
+            if delta.content:
+                yield "text", delta.content
+    finally:
+        stream.response.close()
 
 def _generate_ollama_response_non_streaming(chat_history, cancellation_event=None):
     """

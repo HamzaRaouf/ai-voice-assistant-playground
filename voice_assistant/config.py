@@ -1,6 +1,7 @@
 # voice_assistant/config.py
 
 import os
+from importlib.util import find_spec
 from dotenv import load_dotenv
 
 # Load environment variables from the .env file
@@ -13,7 +14,7 @@ class Config:
     Attributes:
         TRANSCRIPTION_MODEL (str): The model to use for transcription ('openai', 'groq', 'deepgram', 'fastwhisperapi', 'fastwhisper_local', 'local').
         RESPONSE_MODEL (str): The model to use for response generation ('openai', 'groq', 'ollama', 'local').
-        TTS_MODEL (str): The model to use for text-to-speech ('openai', 'deepgram', 'elevenlabs', 'kokoro_local', 'kokoro_V2', 'melotts', 'cartesia', 'piper', 'local').
+        TTS_MODEL (str): The model to use for text-to-speech.
         OPENAI_API_KEY (str): API key for OpenAI services.
         GROQ_API_KEY (str): API key for Groq services.
         DEEPGRAM_API_KEY (str): API key for Deepgram services.
@@ -33,7 +34,8 @@ class Config:
     RESPONSE_MODEL = 'ollama'  # possible values: openai, groq, ollama
     
     # TTS Model options:
-    # - 'kokoro_local': Direct local Kokoro TTS (RECOMMENDED - no HTTP)
+    # - 'pocket_tts_local': Direct local Pocket TTS (default; no API key required)
+    # - 'kokoro_local': Direct local Kokoro TTS (legacy; no HTTP)
     # - 'kokoro_V2': HTTP-based Kokoro streaming (deprecated)
     # - 'kokoro': HTTP-based Kokoro (deprecated)
     # - 'openai': OpenAI TTS API
@@ -42,7 +44,30 @@ class Config:
     # - 'melotts': MeloTTS local model
     # - 'cartesia': Cartesia TTS API
     # - 'piper': Piper TTS local model
-    TTS_MODEL = 'kokoro_local'  # Changed to local processing
+    TTS_MODEL = os.getenv("TTS_MODEL", "pocket_tts_local")
+    POCKET_TTS_VOICE = os.getenv("POCKET_TTS_VOICE", "alba")
+    KOKORO_VOICE = os.getenv("KOKORO_VOICE", "af_jessica")
+    TTS_ENGINES = {
+        "pocket_tts_local": {
+            "label": "Pocket TTS",
+            "voices": [
+                "alba", "marius", "javert", "jean", "cosette", "anna", "vera",
+                "fantine", "charles", "paul", "eponine", "azelma", "george",
+                "mary", "jane", "michael", "eve", "bill_boerst",
+                "peter_yearsley", "stuart_bell", "caro_davy", "giovanni",
+                "lola", "juergen", "rafael", "daan", "estelle",
+            ],
+        },
+        "kokoro_local": {
+            "label": "Kokoro",
+            "voices": [
+                "af_heart", "af_alloy", "af_aoede", "af_bella", "af_jessica",
+                "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah",
+                "af_sky", "am_adam", "am_echo", "am_eric", "am_fenrir",
+                "am_liam", "am_michael", "am_onyx", "am_puck", "am_santa",
+            ],
+        },
+    }
     
     # Local Model Paths for Direct Processing
     # Kokoro TTS Model Files (download from Kokoro ONNX releases)
@@ -64,7 +89,8 @@ class Config:
     # LLM Selection
 
     # OLLAMA_LLM="llama3.2:3b" 
-    OLLAMA_LLM="gpt-oss:20b"
+    OLLAMA_LLM = os.getenv("OLLAMA_LLM", "nemotron-3.5-bolt:e4b")
+    # OLLAMA_LLM="gpt-oss:20b"
     # GROQ_LLM="llama3-8b-8192"
     # OPENAI_LLM="gpt-4o"
 
@@ -100,7 +126,7 @@ class Config:
         Config._validate_model('RESPONSE_MODEL', [
             'openai', 'groq', 'ollama', 'local'])
         Config._validate_model('TTS_MODEL', [
-            'openai', 'deepgram', 'elevenlabs', 'melotts', 'cartesia', 'kokoro_local', 'kokoro_V2', 'kokoro', 'local', 'piper'])
+            'openai', 'deepgram', 'elevenlabs', 'melotts', 'cartesia', 'pocket_tts_local', 'kokoro_local', 'kokoro_V2', 'kokoro', 'local', 'piper'])
 
         Config._validate_api_key('TRANSCRIPTION_MODEL', 'openai', 'OPENAI_API_KEY')
         Config._validate_api_key('TRANSCRIPTION_MODEL', 'groq', 'GROQ_API_KEY')
@@ -118,6 +144,82 @@ class Config:
         if Config.TTS_MODEL == 'kokoro_local':
             Config._validate_local_file('KOKORO_MODEL_PATH', Config.KOKORO_MODEL_PATH, 'Kokoro ONNX model')
             Config._validate_local_file('KOKORO_VOICES_PATH', Config.KOKORO_VOICES_PATH, 'Kokoro voices')
+
+    @classmethod
+    def get_tts_availability(cls):
+        """Return whether each selectable local TTS engine is ready to use."""
+        pocket_available = find_spec("pocket_tts") is not None
+        kokoro_available = find_spec("kokoro_onnx") is not None
+        kokoro_missing_files = [
+            path for path in (cls.KOKORO_MODEL_PATH, cls.KOKORO_VOICES_PATH)
+            if not os.path.isfile(path)
+        ]
+
+        if not pocket_available:
+            pocket_reason = "Pocket TTS is not installed. Install it with `pip install pocket-tts`."
+        else:
+            pocket_reason = None
+
+        if not kokoro_available:
+            kokoro_reason = "Kokoro is not installed. Install it with `pip install kokoro-onnx`."
+        elif kokoro_missing_files:
+            kokoro_reason = (
+                "Kokoro model files are missing: "
+                + ", ".join(kokoro_missing_files)
+                + ". Configure KOKORO_MODEL_PATH and KOKORO_VOICES_PATH."
+            )
+        else:
+            kokoro_reason = None
+
+        return {
+            "pocket_tts_local": {
+                "available": pocket_available,
+                "reason": pocket_reason,
+            },
+            "kokoro_local": {
+                "available": kokoro_available and not kokoro_missing_files,
+                "reason": kokoro_reason,
+            },
+        }
+
+    @classmethod
+    def get_tts_settings(cls, selected_model=None, selected_voice=None):
+        """Return selectable engine details and their runtime availability."""
+        model = selected_model or cls.TTS_MODEL
+        if model not in cls.TTS_ENGINES:
+            model = "pocket_tts_local"
+        voice = selected_voice or (
+            cls.KOKORO_VOICE if model == "kokoro_local" else cls.POCKET_TTS_VOICE
+        )
+        if voice not in cls.TTS_ENGINES[model]["voices"]:
+            voice = cls.TTS_ENGINES[model]["voices"][0]
+
+        return {
+            "engines": [
+                {
+                    "id": engine_id,
+                    "label": details["label"],
+                    "voices": details["voices"],
+                }
+                for engine_id, details in cls.TTS_ENGINES.items()
+            ],
+            "availability": cls.get_tts_availability(),
+            "selected_model": model,
+            "selected_voice": voice,
+        }
+
+    @classmethod
+    def validate_tts_selection(cls, model, voice):
+        """Return an error message when a requested local TTS setup is invalid."""
+        if model not in cls.TTS_ENGINES:
+            return "Choose Pocket TTS or Kokoro."
+        if voice not in cls.TTS_ENGINES[model]["voices"]:
+            return f"'{voice}' is not a valid speaker for {cls.TTS_ENGINES[model]['label']}."
+
+        availability = cls.get_tts_availability()[model]
+        if not availability["available"]:
+            return availability["reason"]
+        return None
 
     @staticmethod
     def _validate_model(attribute, valid_options):
@@ -151,7 +253,8 @@ class Config:
             },
             "tts": {
                 "model": Config.TTS_MODEL,
-                "local_processing": Config.TTS_MODEL == 'kokoro_local',
+                "local_processing": Config.TTS_MODEL in ('pocket_tts_local', 'kokoro_local'),
+                "pocket_tts_voice": Config.POCKET_TTS_VOICE,
                 "kokoro_model_path": Config.KOKORO_MODEL_PATH,
                 "kokoro_voices_path": Config.KOKORO_VOICES_PATH
             },

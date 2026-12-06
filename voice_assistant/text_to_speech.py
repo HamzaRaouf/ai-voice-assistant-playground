@@ -29,8 +29,9 @@ logging.getLogger('deepgram').setLevel(logging.WARNING)
 
 # Import the new local TTS engine
 from .local_tts import get_local_tts_engine, generate_speech_local, generate_speech_stream_local
+from .pocket_tts import get_pocket_tts_engine
 
-async def text_to_speech_buffer(model: str, api_key: str, text: str, local_model_path: str = None, cancellation_event=None, speaker_voice: str = 'af_jessica'):
+async def text_to_speech_buffer(model: str, api_key: str, text: str, local_model_path: str = None, cancellation_event=None, speaker_voice: str = None):
     """Generate TTS using the specified model and return audio buffer with cancellation support"""
     try:
         if cancellation_event and cancellation_event.is_set():
@@ -52,7 +53,11 @@ async def text_to_speech_buffer(model: str, api_key: str, text: str, local_model
             return await _generate_kokoro_tts_V2_buffer(text, cancellation_event)
         elif model == "kokoro_local":
             # NEW: Use local Kokoro TTS directly without HTTP
-            return await _generate_kokoro_tts_local_buffer(text,speaker_voice ,cancellation_event)
+            return await _generate_kokoro_tts_local_buffer(text, speaker_voice or 'af_jessica', cancellation_event)
+        elif model == "pocket_tts_local":
+            return await _generate_pocket_tts_buffer(
+                text, speaker_voice or Config.POCKET_TTS_VOICE, cancellation_event
+            )
         elif model == "piper":
             return await _generate_piper_tts_buffer(text, cancellation_event)
         elif model == 'local':
@@ -68,6 +73,18 @@ async def text_to_speech_buffer(model: str, api_key: str, text: str, local_model
             return None
         logging.error(f"Failed to generate speech: {e}")
         return None
+
+async def _generate_pocket_tts_buffer(text, speaker_voice, cancellation_event=None):
+    if cancellation_event and cancellation_event.is_set():
+        return None
+
+    engine = get_pocket_tts_engine()
+    audio_buffer = await asyncio.to_thread(
+        engine.generate_audio_buffer, text, speaker_voice, cancellation_event
+    )
+    if cancellation_event and cancellation_event.is_set():
+        return None
+    return audio_buffer
 
 async def _generate_kokoro_tts_local_buffer(text, speaker_voice, cancellation_event=None):
     print(f"Generating TTS buffer for {text} with voice {speaker_voice}")
@@ -354,6 +371,8 @@ async def text_to_speech(model: str, api_key:str, text:str, output_file_path:str
         elif model == "kokoro_local":
             # NEW: Use local Kokoro TTS directly without HTTP
             return await _generate_kokoro_tts_local(text, output_file_path, cancellation_event)
+        elif model == "pocket_tts_local":
+            return await _generate_pocket_tts(text, output_file_path, cancellation_event)
         elif model == "piper":
             return _generate_piper_tts(text, output_file_path, cancellation_event)
         elif model == 'local':
@@ -369,6 +388,18 @@ async def text_to_speech(model: str, api_key:str, text:str, output_file_path:str
             return None
         logging.error(f"Failed to generate speech: {e}")
         return None
+
+async def _generate_pocket_tts(text, output_file_path, cancellation_event=None):
+    audio_buffer = await _generate_pocket_tts_buffer(
+        text, Config.POCKET_TTS_VOICE, cancellation_event
+    )
+    if not audio_buffer:
+        return None
+
+    audio_buffer.seek(0)
+    async with aiofiles.open(output_file_path, 'wb') as output_file:
+        await output_file.write(audio_buffer.read())
+    return output_file_path
 
 async def _generate_kokoro_tts_local(text, output_file_path, cancellation_event=None):
     """

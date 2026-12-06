@@ -16,7 +16,7 @@ try:
     KOKORO_AVAILABLE = True
 except ImportError:
     KOKORO_AVAILABLE = False
-    logging.warning(f"{Fore.YELLOW}Kokoro ONNX not available. Install with: pip install kokoro-onnx{Fore.RESET}")
+    logging.debug("Kokoro ONNX is not installed; the legacy Kokoro engine is unavailable")
 
 class LocalTTSEngine:
     """

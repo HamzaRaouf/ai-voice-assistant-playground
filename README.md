@@ -1,394 +1,248 @@
-# Voice Assistant - Local AI Voice to Voice Interface
+# AI Voice Assistant Playground
 
-A sophisticated, locally-running voice assistant that enables natural voice conversations with AI models through advanced speech recognition, language processing, and text-to-speech capabilities.
+A voice assistant that runs on your own computer. Talk to a local AI model, hear it answer, transcribe speech, and turn text into downloadable audio.
 
-![Voice Assistant Interface](https://via.placeholder.com/800x400/1e293b/60a5fa?text=Voice+Assistant+Interface)
+## Features
 
-## 🚀 Project Motivation
+| Mode | What it does |
+|---|---|
+| Voice Message | Record a question and hear the answer. Send or cancel the recording |
+| Type & Listen | Type a message and hear the reply |
+| Text Chat | Chat with the AI model |
+| Speech to Text | Turn speech into text |
+| Live Call | Hands-free talk with interruption and mute |
+| Create Audio File | Type text, choose a voice engine and voice, generate and download a WAV file |
 
-In today's digital age, voice interaction has become the most natural and intuitive way to communicate with technology. This project was born from the vision to create a seamless, privacy-focused voice interface that brings AI conversations to life through natural speech.
+## Built with open tools
 
-Our Core Vision:
+[Ollama](https://ollama.com), [faster-whisper](https://github.com/SYSTRAN/faster-whisper) (speech to text), [Silero VAD](https://github.com/snakers4/silero-vad) (speech detection), [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) (text to speech), optional [Kokoro](https://github.com/thewh1teagle/kokoro-onnx), Python WebSockets, HTML, JavaScript and Tailwind CSS. Each tool and model has its own license.
 
-- **Natural Communication**: Transform how users interact with AI by enabling voice-to-voice conversations
-- **Privacy First**: Keep all processing local, ensuring your conversations stay private
-- **Seamless Experience**: Create an interface so natural that users forget they're talking to a machine
-- **Accessibility**: Make AI technology accessible to everyone, regardless of typing ability or technical expertise
+## Requirements
 
-Why Voice Matters: Voice interaction eliminates the barriers between human thought and AI response. It's faster than typing, more natural than clicking, and enables a truly conversational experience that feels like talking to a knowledgeable friend. Whether you're cooking, driving, or simply prefer speaking, this assistant adapts to your lifestyle.
+- macOS or Windows 10/11
+- Python 3.12 (recommended)
+- Git
+- 16 GB RAM recommended
+- About 15 GB of free disk space for libraries and models
+- Internet for installation, first-time model downloads, and the page styling
+- A microphone, and ideally headphones
 
-## ✨ Key Features
+> Developed on macOS. The Windows steps have not been fully tested yet. Reports and fixes are welcome.
 
-### 🎯 Voice Activity Detection (VAD) - Interruption Support
-- Real-time Speech Detection: Advanced VAD technology continuously monitors audio input
-- Instant Interruption: Users can interrupt the AI's response at any time by simply starting to speak
-- Natural Conversation Flow: Enables dynamic, human-like conversations without waiting for responses
-- Smart Audio Management: Automatically handles audio playback interruption and resumption
+## 1. Get the code
 
-### 🗣️ Speech-to-Text (STT)
-- Local Processing: Powered by Faster Whisper for offline transcription
-- High Accuracy: State-of-the-art speech recognition with minimal latency
-- Multi-language Support: Handles various languages and accents
-- Real-time Streaming: Processes audio as it's being spoken
+To contribute, first click **Fork** on GitHub, then clone your fork (replace `YOUR-USERNAME`):
 
-### 🧠 AI Language Model Integration
-- Ollama Support: Seamlessly integrates with local Ollama models
-- Multiple Model Options: Support for various open-source LLMs (GPT-OSS, Llama, Mistral, etc.)
-- Local Processing: All AI processing happens on your device
-- Customizable Responses: Tailor the AI's personality and capabilities
-
-### 🔊 Text-to-Speech (TTS)
-- Kokoro Voice Engine: High-quality, natural-sounding voice synthesis
-- Local Processing: No cloud dependencies for voice generation
-- Voice Customization: Multiple voice options and customization parameters
-- Low Latency: Fast response times for natural conversation flow
-
-### 🎵 Advanced Audio Management
-- Multi-threaded Processing: Efficient handling of concurrent audio operations
-- Process Management: Intelligent management of AI and TTS processes
-- Audio Device Support: Automatic detection and configuration of audio devices
-- Quality Optimization: Optimized audio settings for clear communication
-
-## 🏗️ Project Structure
-
-```
-voice-assistant/
-├── 📁 client/                      # Web client interface
-│   ├── index.html                 # Simple streaming client
-│   ├── script.js                  # Client-side JavaScript
-│   └── style.css                  # Client styling
-├── 📁 server/                     # FastAPI WebSocket server
-│   ├── __pycache__/              # Python cache files
-│   ├── agent_handler.py          # Agent handling logic
-│   ├── config.py                 # Server configuration
-│   ├── connection_manager.py     # WebSocket connections
-│   ├── main.py                   # Server entry point
-│   └── requirements.txt          # Server dependencies
-├── 📁 voice_assistant/           # Core voice processing modules
-│   ├── __pycache__/              # Python cache files
-│   ├── api_key_manager.py        # API key management
-│   ├── audio.py                  # Audio recording and playback
-│   ├── config.py                 # Configuration management
-│   ├── kokoro-v1.0.onnx          # TTS model file
-│   ├── local_stt.py              # Local STT implementation
-│   ├── local_tts.py              # Local TTS implementation
-│   ├── local_tts_generation.py   # TTS generation utilities
-│   ├── response_generation.py    # AI response generation
-│   ├── text_to_speech.py         # Text-to-speech synthesis
-│   ├── transcription.py          # Speech-to-text processing
-│   ├── utils.py                  # Utility functions
-│   └── voices-v1.0.bin           # Voice configuration file
-├── 🎯 vad_stt_llm_tts.py         # Standalone voice assistant
-├── 🔄 voice_server.py            # WebSocket voice server
-├── 🌐 voice_client_pro.html       # Professional web client interface
-├── 📊 process_manager.py          # Process management system
-├── 🧵 thread_monitor.py           # Thread monitoring utilities
-├── 📋 requirements.txt            # Python dependencies
-├── 🎧 list_audio_devices.py       # Audio device detection
-├── 🧪 test_audio_conversion.py   # Audio testing utilities
-└── 📚 README.md                   # This file
-```
-
-## 🛠️ Setup Instructions
-
-### Prerequisites
-- Python 3.10 or above (Python 3.11+ recommended)
-- macOS 12 Monterey or later (for macOS users)
-- Windows 10/11 (for Windows users)
-- Linux (Ubuntu 20.04+ recommended)
-- 16GB RAM minimum (32GB+ recommended for optimal performance)
-- 4 ~ 20 GB free disk space for models and dependencies depends upon LLM
-
-### Step 1: Install Ollama
-Download Ollama: Visit https://ollama.com/download
-
-Install for your platform:
-- **macOS**: Download the .dmg file and follow installation prompts
-- **Windows**: Download the .exe installer
-- **Linux**: Follow the curl installation command provided
-
-Verify Installation: Open terminal/command prompt and run:
 ```bash
-ollama --version
+git clone https://github.com/YOUR-USERNAME/ai-voice-assistant-playground.git
 ```
 
-### Step 2: Download AI Language Model
-Choose a Model: Visit https://ollama.com/search to browse available models
+To only use the project, clone it directly:
 
-Download Model: Run the appropriate command for your chosen model:
-
-#### Popular Options:
 ```bash
-# GPT-OSS (Recommended for reasoning and coding)
-ollama run gpt-oss
-
-# Llama 3.1 (Good balance of performance and speed)
-ollama run llama3.1
-
-# Mistral (Fast and efficient)
-ollama run mistral
-
-# DeepSeek (Excellent for coding tasks)
-ollama run deepseek-coder
+git clone https://github.com/HamzaRaouf/ai-voice-assistant-playground.git
 ```
 
-Wait for Download: The first run will download the model (this may take several minutes depending on your internet speed)
+Then open the folder:
 
-### Step 3: Clone and Setup Project
-Clone Repository:
 ```bash
-git clone <your-repo-url>
-cd voice-assistant
+cd ai-voice-assistant-playground
 ```
 
-Create Virtual Environment (Recommended):
+## 2. Install system tools
+
+### macOS
+
+Install [Homebrew](https://brew.sh) if you do not have it, then:
+
 ```bash
-# Create virtual environment
-python -m venv venv
-
-# Activate virtual environment
-# On macOS/Linux:
-source venv/bin/activate
-# On Windows:
-venv\Scripts\activate
+brew install python@3.12 portaudio git
 ```
 
-Install Dependencies:
+### Windows
+
+Install these, either from their websites or with `winget` in PowerShell:
+
+```powershell
+winget install Python.Python.3.12
+```
+
+```powershell
+winget install Git.Git
+```
+
+During a manual Python installation, tick **Add python.exe to PATH**. Open a new PowerShell window afterwards.
+
+## 3. Create and activate a virtual environment
+
+### macOS
+
+```bash
+python3.12 -m venv .venv
+```
+
+```bash
+source .venv/bin/activate
+```
+
+### Windows (PowerShell)
+
+```powershell
+py -3.12 -m venv .venv
+```
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks the script, run this once in the same window and activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+```
+
+You should now see `(.venv)` at the start of the line. Activate it again every time you open a new terminal.
+
+## 4. Install the Python libraries
+
+```bash
+python -m pip install --upgrade pip
+```
+
 ```bash
 pip install -r requirements.txt
 ```
 
-### Step 4: Download TTS Model Files
-The project uses Kokoro for high-quality text-to-speech. Download the required model files:
+This downloads large packages such as PyTorch, so it can take a while. macOS-only packages are skipped on Windows automatically.
+
+## 5. Install Ollama and download the language model
+
+1. Install Ollama from [ollama.com/download](https://ollama.com/download) and open it. Use a recent version.
+2. Download the default model (about 7 GB):
 
 ```bash
-# Download Kokoro ONNX model
-wget https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
-
-# Download voice configuration file
-wget https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+ollama pull nemotron-3.5-bolt:e4b
 ```
 
-**Note**: If you don't have wget installed:
-- **macOS**: Install via Homebrew: `brew install wget`
-- **Windows**: Use PowerShell: `Invoke-WebRequest -Uri "URL" -OutFile "filename"`
-- **Linux**: Usually pre-installed
+3. Check that it is listed:
 
-### Step 5: Configure Audio
-Check Audio Devices:
 ```bash
-python list_audio_devices.py
+ollama list
 ```
 
-Update Configuration: Edit `voice_assistant/config.py` with your preferred audio settings
+To use another model, pull it and set `OLLAMA_LLM` in a `.env` file (see Configuration).
 
-### Step 6: Run the Application
+## 6. Speech models
 
-#### Option 1: Web Interface (Recommended)
-Start the WebSocket server:
+You do not need to download these by hand. On first use the app downloads and caches:
+
+- the **faster-whisper** speech recognition model (`medium` by default, about 1.5 GB)
+- the **Pocket TTS** voice model
+
+Silero VAD is installed with the Python libraries.
+
+## 7. Run the project
+
+You need two terminals, both inside the project folder, with the Ollama app open.
+
+**Terminal 1: voice server** (activate the virtual environment first)
+
 ```bash
 python voice_server.py
 ```
 
-In another terminal, start the HTTP server:
+**Terminal 2: web page**
+
 ```bash
-python -m http.server 8000
+python -m http.server 8000 --bind 127.0.0.1
 ```
 
-Open your browser and navigate to:
-```
-http://localhost:8000/voice_client_pro.html
+On macOS, use `python3` in the second terminal if you did not activate the environment there.
+
+Open [http://localhost:8000/voice_client_pro.html](http://localhost:8000/voice_client_pro.html). The page connects automatically. Allow microphone access when the browser asks.
+
+Press `Ctrl + C` in both terminals to stop.
+
+## Using the app
+
+Pick a mode in the left sidebar.
+
+- **Voice Message / Speech to Text:** click the microphone, speak, then click **Send**. **Cancel** or `Esc` discards the recording.
+- **Type & Listen / Text Chat:** type a message and click **Send**.
+- **Live Call:** click **Start Call** and talk. Speak over the assistant to interrupt it. Use **Mute** or **End Call** when needed.
+- **Create Audio File:** type up to 3000 characters, choose the engine and voice, click **Generate Audio**, then play or **Download WAV**. Tap the play icon on a voice to hear a sample first. The last 20 clips are saved in your browser under **Recent audio**.
+- **Settings (gear icon):** change the assistant's voice engine, voice and maximum recording time.
+
+See [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) for sample questions.
+
+## Configuration
+
+Optional. Create a file named `.env` in the project folder:
+
+```env
+OLLAMA_LLM=nemotron-3.5-bolt:e4b
+WHISPER_MODEL_SIZE=small
+POCKET_TTS_VOICE=alba
 ```
 
-#### Option 2: Standalone Application
+`WHISPER_MODEL_SIZE` can be `tiny`, `base`, `small`, `medium` or `large`. Smaller is faster and less accurate. Never commit `.env`.
+
+## Optional: Kokoro voice engine
+
+Pocket TTS works without this. To add Kokoro:
+
+1. Install it:
+
 ```bash
-python vad_stt_llm_tts.py
+pip install kokoro-onnx
 ```
 
-**First Run Notes:**
-- The application will download additional models on first startup
-- This may take 5-10 minutes depending on your internet connection
-- Subsequent runs will be much faster
+2. Download `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [kokoro-onnx model files release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0).
+3. Put both files in the `voice_assistant/` folder.
+4. Restart the voice server.
 
-## 🎮 Usage
+These steps have not been tested with the pinned library versions.
 
-### Basic Operation
-1. Start the Application: Run the WebSocket server and open the client in browser
-2. Wait for Initialization: Models will load (indicated by status messages)
-3. Speak Naturally: Begin your conversation with the AI
-4. Interrupt When Needed: Simply start speaking to interrupt the AI's response
+## Troubleshooting
 
-### Voice Commands
-- **Natural Conversation**: Ask questions, request help, or engage in casual chat
-- **Task Assistance**: Get help with coding, writing, or problem-solving
-- **Information Queries**: Ask about current events, science, or any topic
+| Problem | What to try |
+|---|---|
+| Page shows Disconnected | Check that `voice_server.py` is running (port 8765) |
+| No AI reply | Open Ollama and check `ollama list` shows your model |
+| `PyAudio` fails to install on macOS | Run `brew install portaudio`, then install again |
+| Microphone not working | Allow it in the browser and in system privacy settings |
+| Assistant interrupts itself | Use headphones |
+| Slow replies | Use `WHISPER_MODEL_SIZE=small` or a smaller language model |
+| Old screen after an update | Hard refresh: `Cmd + Shift + R` or `Ctrl + F5` |
 
-### Interruption Feature
-The Voice Activity Detection (VAD) system enables natural conversation flow:
-- **Automatic Detection**: System continuously monitors for speech input
-- **Instant Response**: Interrupt AI responses by starting to speak
-- **Seamless Transition**: No need to wait for AI to finish speaking
-
-## ⚙️ Configuration
-
-### Audio Settings
-Edit `voice_assistant/config.py` to customize:
-- Sample Rate: Audio quality and processing speed
-- Chunk Size: Audio buffer management
-- Device Selection: Input/output audio devices
-- VAD Sensitivity: Speech detection sensitivity
-
-### Model Selection
-Choose different Ollama models based on your needs:
-- **Performance**: Larger models (70B+) for complex reasoning
-- **Speed**: Smaller models (7B-13B) for faster responses
-- **Specialization**: Coding models for development tasks
-
-## 🔧 Troubleshooting
-
-### Common Issues
-
-#### Audio Not Working:
-```bash
-# Check microphone permissions
-# Verify audio device selection
-python list_audio_devices.py
-```
-
-#### Model Download Issues:
-- Ensure stable internet connection
-- Check available disk space
-- Verify Ollama installation
-
-#### Performance Issues:
-- Close unnecessary applications
-- Ensure adequate RAM (8GB+)
-- Consider using smaller models
-
-#### WebSocket Connection Issues:
-- Ensure `voice_server.py` is running on port 8765
-- Check that HTTP server is running on port 8000
-- Verify browser can access localhost
-
-### Getting Help
-- Check the Issues page
-- Review project documentation
-- Consult troubleshooting guides
-
-## 🤝 Contributing
-
-We welcome contributions from the community! Here's how you can help:
-
-### Contribution Process
-1. Fork the Repository: Click the "Fork" button on GitHub
-2. Create Feature Branch:
-   ```bash
-   git checkout -b feature/amazing-feature
-   ```
-3. Make Changes: Implement your improvements
-4. Commit Changes:
-   ```bash
-   git commit -m 'Add amazing feature'
-   ```
-5. Push to Branch:
-   ```bash
-   git push origin feature/amazing-feature
-   ```
-6. Open Pull Request: Create a PR with detailed description
-
-### Areas for Contribution
-- Audio Processing: Improve VAD, noise reduction, audio quality
-- Model Integration: Add support for more AI models
-- User Interface: Enhance the web client experience
-- Documentation: Improve guides and examples
-- Testing: Add comprehensive test coverage
-- Performance: Optimize processing speed and memory usage
-
-### Code Standards
-- Follow PEP 8 Python style guidelines
-- Add type hints where appropriate
-- Include docstrings for new functions
-- Write tests for new features
-- Update documentation as needed
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
+## Project structure
 
 ```
-MIT License
-
-Copyright (c) 2025 Voice Assistant Project
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+voice_server.py          WebSocket voice server
+voice_client_pro.html    Web interface
+voice_assistant/         Speech to text, language model and text to speech
+vad_stt_llm_tts.py       Standalone terminal assistant
+tests/                   Unit tests
+docs/                    Demo script and notes
+requirements.txt         Python libraries
 ```
 
-## 🙏 Acknowledgments
+## Known limitations
 
-- **Ollama Team**: For providing the local AI model infrastructure
-- **Faster Whisper**: For efficient speech recognition
-- **Kokoro Team**: For high-quality text-to-speech synthesis
-- **Open Source Community**: For the amazing tools and libraries that make this possible
+- Speech recognition in the web app is set to English.
+- Only a short conversation history is kept.
+- Tool calling is not handled by the web voice server.
 
-## 📞 Support
+## Contributing
 
-- **GitHub Issues**: Report bugs or request features
-- **Discussions**: Join community discussions
-- **Wiki**: Check our documentation wiki
+1. Fork the repository.
+2. Create a branch: `git checkout -b feature/my-change`
+3. Make your change and run the tests: `python -m unittest discover -s tests`
+4. Commit and push your branch.
+5. Open a pull request.
 
----
+Good first areas: more languages, longer memory, faster replies, Windows testing.
 
-## 🖼️ Adding Interface Images
+## License
 
-To add images of your client interface to the README:
-
-1. **Take Screenshots** of your `voice_client_pro.html` interface in different states:
-   - Initial loading screen
-   - Mode selection screen
-   - Active conversation screen
-   - Settings panel
-
-2. **Save Images** in a `docs/images/` or `screenshots/` folder:
-   ```
-   voice-assistant/
-   ├── screenshots/
-   │   ├── interface-main.png
-   │   ├── interface-conversation.png
-   │   └── interface-settings.png
-   ```
-
-3. **Update README** with image links:
-   ```markdown
-   ![Main Interface](screenshots/interface-main.png)
-   ![Active Conversation](screenshots/interface-conversation.png)
-   ```
-
-4. **Host Images**: You can host images on:
-   - GitHub repository (recommended)
-   - Imgur or similar image hosting service
-   - Replace the placeholder image URL with your actual image URLs
-
-**Example Image Links:**
-```markdown
-![Voice Assistant Interface](https://raw.githubusercontent.com/yourusername/voice-assistant/main/screenshots/interface-main.png)
-```
-
----
-
-**🎉 Happy Voice Chatting! Your AI assistant is ready for natural conversations.**
+MIT. See [LICENSE](LICENSE). Third-party tools and models are covered by their own licenses.

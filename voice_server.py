@@ -18,10 +18,10 @@ from colorama import Fore, init
 
 # Import voice assistant modules
 from voice_assistant.transcription import transcribe_audio_from_buffer
-from voice_assistant.response_generation import generate_response
+from voice_assistant.response_generation import extract_response_text, generate_response, stream_response
 from voice_assistant.text_to_speech import text_to_speech_buffer
 from voice_assistant.config import Config
-from voice_assistant.api_key_manager import get_transcription_api_key, get_response_api_key, get_tts_api_key
+from voice_assistant.api_key_manager import get_transcription_api_key, get_response_api_key, get_api_key
 
 # Import process management (simplified)
 from process_manager import process_manager
@@ -49,6 +49,13 @@ SPEECH_WINDOW = 8
 VAD_THRESHOLD = 0.6
 PRE_BUFFER_SIZE = int(1.5 * SAMPLE_RATE)
 CONSECUTIVE_SPEECH = 3
+# Realtime mode: the browser streams 16 kHz mono PCM in multiples of 512 samples
+REALTIME_SAMPLE_RATE = 16000
+REALTIME_FRAME_SIZE = 512                          # 32 ms, the frame size Silero VAD expects at 16 kHz
+REALTIME_PRE_ROLL = REALTIME_SAMPLE_RATE // 2      # audio kept from before speech was detected
+REALTIME_SILENCE_FRAMES = 25                       # about 0.8 s of silence ends a turn
+REALTIME_MAX_SAMPLES = 30 * REALTIME_SAMPLE_RATE   # longest single turn
+MAX_STUDIO_TEXT = 3000                             # longest text for Text to Audio
 SILENCE_TAIL_FRAMES = 10   # use to handle last audio chunks after the speech ends, may be for dealing user's breathy speech
 
 # Try to import AudioSegment
@@ -73,9 +80,14 @@ class ClientSession:
     current_processes: Set[str]
     last_activity: float
     interruption_requested: threading.Event
+    tts_model: str = "pocket_tts_local"
+    tts_voice: str = "alba"
     last_keepalive: float = None
     connection_time: float = None
     is_active: bool = True
+    silence_frames: int = 0
+    last_frame_time: float = 0.0
+    realtime_task: Optional[asyncio.Task] = None
     
     def __post_init__(self):
         self.vad_buffer = deque(maxlen=SPEECH_WINDOW)
@@ -179,6 +191,7 @@ class VoiceServer:
         self.voice_detector = VoiceDetector()
         self._lock = threading.Lock()
         self.running = False
+        self._audio_tasks = set()
         
         # Initialize transcription service
         try:
@@ -247,6 +260,7 @@ class VoiceServer:
     async def handle_client(self, websocket):
         """Handle individual client connections"""
         client_id = str(uuid.uuid4())
+        tts_settings = Config.get_tts_settings()
         
         # Create new client session
         session = ClientSession(
@@ -254,11 +268,11 @@ class VoiceServer:
             websocket=websocket,
             chat_history=[{
                 "role": "system",    
-                "content": """You are a helpful Assistant called Olivia. 
+                "content": """You are a helpful Assistant. 
+                You do not have a name yet. If the user asks your name, say: Currently I do not have a name, but you can give me any name you like. If the user gives you a name, accept it and use it for the rest of the conversation.
                 You are friendly and fun and you will help the users with their requests.
-                Your answers should be concise and short, maximum 10 lines.
-                Please provide a clean response with no special characters like '*', '#', etc.
-                Just give me the plain text"""
+                If the user asks for detail or a number of sentences, write at least that much, even if the answer is long. Otherwise keep answers short, maximum 10 lines.
+                Your answer is read aloud by a text to speech voice, so always write complete sentences with correct punctuation: end every sentence with a full stop, question mark or exclamation mark, and use commas for natural pauses. Do not use markdown or symbols such as * or #, and do not use emojis."""
             }],
             vad_buffer=deque(maxlen=SPEECH_WINDOW),
             pre_speech_buffer=deque(maxlen=PRE_BUFFER_SIZE),
@@ -268,7 +282,9 @@ class VoiceServer:
             is_processing=False,
             current_processes=set(),
             last_activity=time.time(),
-            interruption_requested=threading.Event()
+            interruption_requested=threading.Event(),
+            tts_model=tts_settings["selected_model"],
+            tts_voice=tts_settings["selected_voice"],
         )
         
         # Add client to active sessions
@@ -282,7 +298,8 @@ class VoiceServer:
             await websocket.send(json.dumps({
                 "type": "connection",
                 "client_id": client_id,
-                "message": "Connected to Voice Assistant Server"
+                "message": "Connected to Voice Assistant Server",
+                "tts_settings": tts_settings,
             }))
             
             # Handle client messages
@@ -337,7 +354,20 @@ class VoiceServer:
             await self.handle_audio_transcription(session, data)
         elif message_type == "text_input":
             logging.info(f"Handling text input for client {session.client_id}")
-            await self.handle_text_input(session, data)
+            if data.get("request_id"):
+                # Run in the background so other messages keep being handled
+                task = asyncio.create_task(self.handle_streaming_text(session, data))
+                self._audio_tasks.add(task)
+                task.add_done_callback(self._audio_tasks.discard)
+            else:
+                await self.handle_text_input(session, data)
+        elif message_type == "tts_config":
+            await self.handle_tts_config(session, data)
+        elif message_type == "generate_audio":
+            # Run in the background so other messages keep being handled
+            task = asyncio.create_task(self.handle_generate_audio(session, data))
+            self._audio_tasks.add(task)
+            task.add_done_callback(self._audio_tasks.discard)
         elif message_type == "ping":
             logging.debug(f"Handling ping for client {session.client_id}")
             await self.send_pong(session)
@@ -346,7 +376,70 @@ class VoiceServer:
             await self.handle_keepalive(session, data)
         else:
             logging.warning(f"Unknown message type: {message_type} for client {session.client_id}")
+
+    async def handle_tts_config(self, session: ClientSession, data: dict):
+        """Validate and apply TTS preferences for this client session."""
+        model = data.get("model")
+        voice = data.get("voice")
+        error = Config.validate_tts_selection(model, voice)
+        if error:
+            await session.websocket.send(json.dumps({
+                "type": "tts_config_result",
+                "success": False,
+                "message": error,
+                "tts_settings": Config.get_tts_settings(
+                    session.tts_model, session.tts_voice
+                ),
+            }))
+            return
+
+        session.tts_model = model
+        session.tts_voice = voice
+        await session.websocket.send(json.dumps({
+            "type": "tts_config_result",
+            "success": True,
+            "message": f"{Config.TTS_ENGINES[model]['label']} is ready with speaker {voice}.",
+            "tts_settings": Config.get_tts_settings(model, voice),
+        }))
     
+    async def handle_generate_audio(self, session: ClientSession, data: dict):
+        """Turn the user's own text into speech with the chosen engine and voice."""
+        text = str(data.get("text") or "").strip()
+        model = data.get("model")
+        voice = data.get("voice")
+
+        if not text:
+            error = "Type some text first."
+        elif len(text) > MAX_STUDIO_TEXT:
+            error = f"Text is too long. The limit is {MAX_STUDIO_TEXT} characters."
+        else:
+            error = Config.validate_tts_selection(model, voice)
+
+        if not error:
+            try:
+                # A separate thread keeps the server responsive during long texts.
+                # This choice does not change the assistant's own voice settings.
+                audio_buffer = await asyncio.to_thread(
+                    lambda: asyncio.run(text_to_speech_buffer(
+                        model, get_api_key("tts", model), text,
+                        Config.LOCAL_MODEL_PATH, None, speaker_voice=voice,
+                    ))
+                )
+                if audio_buffer:
+                    import base64
+                    audio_buffer.seek(0)
+                    await self.send_event(
+                        session, "generated_audio", model=model, voice=voice,
+                        audio=base64.b64encode(audio_buffer.read()).decode("ascii"),
+                    )
+                    return
+                error = "Audio could not be generated. Check the server terminal for details."
+            except Exception as e:
+                logging.error(f"Error generating audio: {e}")
+                error = "Audio could not be generated. Check the server terminal for details."
+
+        await self.send_event(session, "generated_audio_error", message=error)
+
     async def handle_audio_data(self, session: ClientSession, data: dict):
         """Handle incoming audio data from client"""
         try:
@@ -554,79 +647,57 @@ class VoiceServer:
     async def handle_binary_audio(self, websocket, audio_bytes):
         """Handle continuous binary audio streaming for realtime mode"""
         try:
-            # Find the client session
-            client_id = None
-            for cid, session in self.clients.items():
-                if session.websocket == websocket:
-                    client_id = cid
-                    break
-
-            if not client_id:
+            session = next((s for s in self.clients.values() if s.websocket == websocket), None)
+            if session is None:
                 logging.warning("Received binary audio from unknown client")
                 return
 
-            session = self.clients[client_id]
+            now = time.time()
+            # A gap in the stream means a new conversation: drop leftover audio
+            if now - session.last_frame_time > 2.0:
+                session.reset_audio_buffers()
+                session.silence_frames = 0
+            session.last_frame_time = session.last_activity = now
 
-            # Convert binary audio data to float32 (like server.py)
             pcm_f32 = self.int16_bytes_to_float32(audio_bytes)
 
-            # Process audio chunks (like server.py)
-            offset = 0
-            while offset + CHUNK_SIZE <= len(pcm_f32):
-                frame = pcm_f32[offset : offset + CHUNK_SIZE]
-                offset += CHUNK_SIZE
+            for offset in range(0, len(pcm_f32) - REALTIME_FRAME_SIZE + 1, REALTIME_FRAME_SIZE):
+                frame = pcm_f32[offset : offset + REALTIME_FRAME_SIZE]
 
-                # Add to pre-speech buffer
-                session.pre_speech_buffer.extend(frame)
-
-                # Process through VAD
                 with torch.no_grad():
                     t = torch.from_numpy(frame).float().unsqueeze(0)
-                    prob = self.voice_detector.model(t, SAMPLE_RATE).item()
-
-                is_speech = prob > VAD_THRESHOLD
+                    is_speech = self.voice_detector.model(t, REALTIME_SAMPLE_RATE).item() > VAD_THRESHOLD
                 session.vad_buffer.append(is_speech)
 
-                # Check for speech detection
-                recent = list(session.vad_buffer)[-CONSECUTIVE_SPEECH:]
-                consecutive = sum(1 for v in recent if v)
-
                 if not session.speech_detected:
-                    if consecutive >= CONSECUTIVE_SPEECH:
-                        # Speech just started
+                    session.pre_speech_buffer.extend(frame)
+                    recent = list(session.vad_buffer)[-CONSECUTIVE_SPEECH:]
+                    if sum(recent) >= CONSECUTIVE_SPEECH:
                         session.speech_detected = True
-                        session.speech_start_time = time.time()
-
-                        # Include pre-buffer
-                        if session.pre_speech_buffer:
-                            pre_buffer_array = np.array(session.pre_speech_buffer)
-                            session.audio_buffer.insert(0, pre_buffer_array)
-
-                        session.audio_buffer.append(frame.copy())
+                        session.silence_frames = 0
+                        # The pre-roll already includes the current frame
+                        pre_roll = np.array(session.pre_speech_buffer, dtype=np.float32)[-REALTIME_PRE_ROLL:]
+                        session.audio_buffer[:] = [pre_roll]
+                        session.pre_speech_buffer.clear()
                         logging.info(f"Speech started for client {session.client_id}")
-                        # Send acknowledgment to client
-                        await self.send_text_response(session, "user speaking ...")
-                else:
-                    # Continue adding audio while speech is detected
-                    session.audio_buffer.append(frame.copy())
+                        # Interrupt a reply that is still being prepared
+                        if session.realtime_task and not session.realtime_task.done():
+                            session.realtime_task.cancel()
+                        await self.send_event(session, "speech_start")
+                    continue
 
-                    # Check for silence
-                    if not is_speech:
-                        trailing_silence = sum(1 for v in list(session.vad_buffer)[-SILENCE_TAIL_FRAMES:] if not v)
-                        if trailing_silence >= SILENCE_TAIL_FRAMES:
-                            # Speech ended
-                            audio = np.concatenate(session.audio_buffer) if session.audio_buffer else np.array([], dtype=np.float32)
-                            session.audio_buffer.clear()
-                            session.speech_detected = False
-                            session.speech_start_time = None
+                session.audio_buffer.append(frame.copy())
+                session.silence_frames = 0 if is_speech else session.silence_frames + 1
+                length = sum(len(chunk) for chunk in session.audio_buffer)
 
-                            logging.info(f"Speech ended for client {session.client_id}")
-                            # Send acknowledgment to client
-                            await self.send_text_response(session, "user stop speaking ...")
-
-                            if audio.size > 0:
-                                # Process the speech
-                                await self.process_binary_speech(session, audio)
+                if session.silence_frames >= REALTIME_SILENCE_FRAMES or length >= REALTIME_MAX_SAMPLES:
+                    audio = np.concatenate(session.audio_buffer)
+                    session.reset_audio_buffers()
+                    session.silence_frames = 0
+                    logging.info(f"Speech ended for client {session.client_id}")
+                    await self.send_event(session, "speech_end")
+                    # Run in the background so incoming audio keeps being read
+                    session.realtime_task = asyncio.create_task(self.process_binary_speech(session, audio))
 
         except Exception as e:
             logging.error(f"Error handling binary audio: {e}")
@@ -639,61 +710,56 @@ class VoiceServer:
         return (data_i16.astype(np.float32)) / 32767.0
 
     async def process_binary_speech(self, session: ClientSession, audio: np.ndarray):
-        """Process speech from binary audio stream"""
+        """Run speech-to-text, the LLM and text-to-speech for one realtime turn"""
         try:
-            # Convert to MP3 buffer for transcription
-            mp3_buf = self.float32_to_mp3_buffer(audio, SAMPLE_RATE)
+            wav_buf = self.float32_to_wav_buffer(audio, REALTIME_SAMPLE_RATE)
 
-            # Get transcription
-            transcription_api_key = get_transcription_api_key()
-            text = await asyncio.to_thread(
-                transcribe_audio_from_buffer,
-                Config.TRANSCRIPTION_MODEL,
-                transcription_api_key,
-                mp3_buf,
-                Config.LOCAL_MODEL_PATH,
-                None,
-            )
+            text = await asyncio.to_thread(self.process_stt, session, wav_buf)
+            if not text or not text.strip():
+                await self.send_event(session, "realtime_idle", reason="I didn't catch that")
+                return
+            await self.send_realtime_transcription(session, text)
 
-            if text and text.strip():
-                # Add to chat history
-                session.chat_history.append({"role": "user", "content": text})
-                if len(session.chat_history) >= 5:
-                    del session.chat_history[1]
+            response = await asyncio.to_thread(self.process_llm, session, text)
+            if not response:
+                await self.send_event(session, "realtime_idle", reason="No reply from the language model")
+                return
 
-                logging.info(f"Binary speech transcription: {text}")
+            tts_audio = await self.process_tts(session, response)
+            if not tts_audio:
+                await self.send_event(session, "realtime_idle", reason="Speech generation failed")
+                return
+            await self.send_realtime_tts_response(session, response, tts_audio)
 
-                # Send transcription to client as plain text
-                await self.send_text_response(session, f"transcript: {text}")
-
-                # Process through LLM and TTS
-                response = self.process_llm(session, text)
-                if response:
-                    logging.info(f"LLM response: {response}")
-
-                    # Send text response as plain text
-                    await self.send_text_response(session, f"llm_response: {response}")
-
-                    # Generate TTS
-                    tts_audio = await self.process_tts(session, response)
-                    if tts_audio:
-                        await self.send_realtime_tts_response(session, response, tts_audio)
-
+        except asyncio.CancelledError:
+            logging.info(f"Realtime reply interrupted for client {session.client_id}")
+            raise
         except Exception as e:
             logging.error(f"Error processing binary speech: {e}")
             import traceback
             logging.error(f"Binary speech traceback: {traceback.format_exc()}")
+            await self.send_event(session, "realtime_idle", reason="Something went wrong")
 
-    def float32_to_mp3_buffer(self, audio_f32: np.ndarray, sr: int = SAMPLE_RATE) -> io.BytesIO:
-        """Convert Float32 audio to MP3 buffer (like server.py)"""
+    def float32_to_wav_buffer(self, audio_f32: np.ndarray, sr: int) -> io.BytesIO:
+        """Convert Float32 audio to a 16-bit mono WAV buffer (needs no ffmpeg)"""
         audio_i16 = (np.clip(audio_f32, -1.0, 1.0) * 32767).astype(np.int16)
-        seg = AudioSegment(
-            audio_i16.tobytes(), frame_rate=sr, sample_width=2, channels=1
-        )
         buf = io.BytesIO()
-        seg.export(buf, format="mp3", bitrate="128k")
+        with wave.open(buf, "wb") as wav_file:
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(sr)
+            wav_file.writeframes(audio_i16.tobytes())
         buf.seek(0)
         return buf
+
+    async def send_event(self, session: ClientSession, event_type: str, **extra):
+        """Send a small status message to the client. Returns False if it could not be sent"""
+        try:
+            await session.websocket.send(json.dumps({"type": event_type, **extra}))
+            return True
+        except Exception as e:
+            logging.error(f"Error sending {event_type}: {e}")
+            return False
     
     async def start_realtime_speech_processing(self, session: ClientSession, audio_buffer):
         """Process realtime speech with interruption support"""
@@ -1566,18 +1632,21 @@ class VoiceServer:
         try:
             with ThreadContext("LLM_Processing", "llm_inference"):
                 api_key = get_response_api_key()
-                response = generate_response(
-                    Config.RESPONSE_MODEL, 
-                    api_key, 
-                    session.chat_history, 
+                response_result = generate_response(
+                    Config.RESPONSE_MODEL,
+                    api_key,
+                    session.chat_history,
                     Config.LOCAL_MODEL_PATH
                 )
+                response = extract_response_text(response_result)
                 
-                if response:
+                if response and response.strip():
                     # Add to chat history
                     session.chat_history.append({"role": "assistant", "content": response})
                     logging.info(f"LLM completed for client {session.client_id}: {response}")
                     return response
+                if response_result:
+                    logging.warning("LLM response contained no text; this server does not process tool calls")
                 
         except Exception as e:
             logging.error(f"LLM error for client {session.client_id}: {e}")
@@ -1588,13 +1657,14 @@ class VoiceServer:
         """Process Text-to-Speech"""
         try:
             with ThreadContext("TTS_Processing", "tts_generation"):
-                api_key = get_tts_api_key()
+                api_key = get_api_key("tts", session.tts_model)
                 audio_buffer = await text_to_speech_buffer(
-                    Config.TTS_MODEL, 
+                    session.tts_model,
                     api_key, 
                     text, 
                     Config.LOCAL_MODEL_PATH, 
-                    None
+                    None,
+                    speaker_voice=session.tts_voice,
                 )
                 
                 if audio_buffer:
@@ -1683,6 +1753,83 @@ class VoiceServer:
             import traceback
             logging.error(f"Traceback: {traceback.format_exc()}")
     
+    async def handle_streaming_text(self, session: ClientSession, data: dict):
+        """Reply to typed text, sending the answer while the model is writing it"""
+        request_id = data.get("request_id")
+        text = str(data.get("text") or "").strip()
+        mode = data.get("mode", "text-text")
+        stop = threading.Event()
+
+        async def send(event_type, **extra):
+            delivered = await self.send_event(session, event_type, request_id=request_id, **extra)
+            if not delivered:
+                stop.set()
+            return delivered
+
+        try:
+            if not text:
+                await send("reply_error", message="Type a message first.")
+                return
+
+            session.chat_history.append({"role": "user", "content": text})
+            if len(session.chat_history) >= 5:
+                del session.chat_history[1]
+
+            loop = asyncio.get_running_loop()
+            pieces = asyncio.Queue()
+            history = list(session.chat_history)
+
+            def produce():
+                try:
+                    for piece in stream_response(history, stop):
+                        loop.call_soon_threadsafe(pieces.put_nowait, piece)
+                    loop.call_soon_threadsafe(pieces.put_nowait, ("end", None))
+                except Exception as e:
+                    logging.error(f"Streaming reply failed: {e}")
+                    loop.call_soon_threadsafe(pieces.put_nowait, ("error", None))
+
+            loop.run_in_executor(None, produce)
+
+            reply, thinking_sent = "", False
+            while not stop.is_set():
+                kind, piece = await pieces.get()
+                if kind == "end":
+                    break
+                if kind == "error":
+                    await send("reply_error", message="The AI model did not answer. Check that Ollama is running.")
+                    return
+                if kind == "thinking" and not thinking_sent:
+                    thinking_sent = True
+                    await send("reply_thinking")
+                elif kind == "text":
+                    reply += piece
+                    await send("reply_delta", text=piece)
+
+            if stop.is_set():
+                return
+            if not reply.strip():
+                await send("reply_error", message="The AI model returned an empty reply. Please try again.")
+                return
+
+            session.chat_history.append({"role": "assistant", "content": reply})
+            wants_voice = mode in ("text-voice", "voice-voice")
+            await send("reply_done", voice_coming=wants_voice)
+
+            if wants_voice:
+                tts_audio = await self.process_tts(session, reply)
+                if tts_audio:
+                    import base64
+                    tts_audio.seek(0)
+                    await send("reply_voice", audio=base64.b64encode(tts_audio.read()).decode("ascii"))
+                else:
+                    await send("reply_error", message="The voice could not be generated.")
+
+        except Exception as e:
+            logging.error(f"Error handling streaming text: {e}")
+            await send("reply_error", message="Something went wrong. Please try again.")
+        finally:
+            stop.set()
+
     async def send_pong(self, session: ClientSession):
         """Send pong response to ping"""
         try:

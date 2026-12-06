@@ -196,3 +196,6 @@ api_keys.json
 # Voice Assistant specific
 voice_assistant/api_keys.py
 voice_assistant/config.local.py 
+
+# Local virtual environments such as .venv312
+.venv*/

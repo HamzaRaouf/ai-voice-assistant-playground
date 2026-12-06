@@ -351,7 +351,7 @@ async def tts_worker(tts_queue: asyncio.Queue, stop_event: asyncio.Event, ws: We
                 text,
                 Config.LOCAL_MODEL_PATH,
                 None,
-                connection_settings.get('speaker_voice', 'af_jessica')
+                connection_settings.get('speaker_voice', Config.POCKET_TTS_VOICE)
             )
             
             # 3. Send the resulting audio bytes to the client
@@ -380,8 +380,8 @@ async def audio_ws(ws: WebSocket):
         logging.info(f"Received settings: {settings}")
 
         # Extract settings with defaults
-        system_prompt = settings.get('system_prompt') or 'You are a helpful assistant answer the user\'s question with politically correct answers, you answer should be concise and short, maximum 3 lines. Please provide a clean response with no special characters like \'*\', \'#\', etc. Just give me the plain text and answer in the same language as the user\'s question'
-        speaker_voice = settings.get('speaker_voice') or 'af_jessica'
+        system_prompt = settings.get('system_prompt') or 'You are a helpful assistant answer the user\'s question with politically correct answers, keep it short, maximum 3 lines, unless the user asks for more detail. Your answer is read aloud by a text to speech voice, so always write complete sentences with correct punctuation: end every sentence with a full stop, question mark or exclamation mark, and use commas for natural pauses. Do not use markdown or symbols such as * or #, and do not use emojis. Answer in the same language as the user\'s question'
+        speaker_voice = settings.get('speaker_voice') or Config.POCKET_TTS_VOICE
         tools_list = settings.get('tools_list') or []
         max_history_length = settings.get('max_history_length') or 7  # Default to 7
     except Exception as e:
