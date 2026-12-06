@@ -45,7 +45,7 @@ A voice assistant that runs on your own computer. Talk to a local AI model, hear
 To contribute, first click **Fork** on GitHub, then clone your fork (replace `YOUR-USERNAME`):
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/ai-voice-assistant-playground.git
+git clone https://github.com/HamzaRaouf/ai-voice-assistant-playground.git
 ```
 
 To only use the project, clone it directly:
